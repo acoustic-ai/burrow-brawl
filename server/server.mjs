@@ -141,10 +141,12 @@ const server = http.createServer((req, res) => {
   if (!filePath.startsWith(WEB_DIR) || !fs.existsSync(filePath)) {
     res.writeHead(404); res.end('Not found'); return;
   }
-  const ext = path.extname(filePath);
+  const ext = path.extname(filePath).toLowerCase();
   const mime = ext === '.html' ? 'text/html; charset=utf-8'
     : (ext === '.js' || ext === '.mjs') ? 'application/javascript; charset=utf-8'
     : ext === '.json' ? 'application/json; charset=utf-8'
+    : ext === '.png' ? 'image/png'
+    : (ext === '.jpg' || ext === '.jpeg') ? 'image/jpeg'
     : 'application/octet-stream';
   res.writeHead(200, { 'Content-Type': mime });
   fs.createReadStream(filePath).pipe(res);

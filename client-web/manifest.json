@@ -1,0 +1,24 @@
+{
+  "name": "Burrow Brawl",
+  "short_name": "Burrow Brawl",
+  "description": "1v1 Real-Time Competitive Cavern Strategy — 100 vs 100 critters, 22 asymmetric landscape arenas, secret sabotage tools & 10 EDM tracks.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#060b16",
+  "theme_color": "#080d18",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
