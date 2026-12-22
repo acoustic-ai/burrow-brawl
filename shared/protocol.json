@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "arena": { "width": 360, "height": 560, "tickHz": 30, "snapshotHz": 15 },
+  "materials": {
+    "0": "EMPTY",
+    "1": "DIRT",
+    "2": "ROCK",
+    "3": "STEEL",
+    "4": "STAIRS",
+    "5": "HAZARD"
+  },
+  "clientToServer": {
+    "create_room": { "mapId": "number (optional, 0..1)" },
+    "join_room": { "code": "string (4-char room code)" },
+    "quick_match": { "mapId": "number (optional)" },
+    "solo_ai": { "mapId": "number (optional)" },
+    "use_tool": {
+      "slot": "number (0..4)",
+      "critterId": "number (optional, required for critter tools)",
+      "angle": "number (optional radians, for directional dig)",
+      "x": "number (optional logical X, for mortar/mine/spring/freeze)",
+      "y": "number (optional logical Y, for mortar/mine/spring/freeze)",
+      "vx": "number (optional velocity X, for mortar)",
+      "vy": "number (optional velocity Y, for mortar)"
+    },
+    "rematch": {}
+  },
+  "serverToClient": {
+    "room_created": { "code": "string", "teamId": "number (0 or 1)", "mapId": "number" },
+    "waiting_quick_match": {},
+    "match_start": {
+      "roomCode": "string",
+      "teamId": "number (0=Mosskins, 1=Embers)",
+      "mapId": "number",
+      "mapName": "string",
+      "myTools": "[{ id, count, secret }]",
+      "enemySecrets": "[{ revealed, id: string|null }]",
+      "spawns": "[{ x, y, dir }]",
+      "goals": "[{ x, y }]",
+      "wind": "number"
+    },
+    "state": {
+      "tick": "number",
+      "remainingTicks": "number",
+      "wind": "number",
+      "teams": "[{ exited, alive, queue }]",
+      "myTools": "[{ id, count, secret }]",
+      "enemySecrets": "[{ revealed, id: string|null }]",
+      "critters": "[[id, team, x, y, dir, stateCode, flags, bombTimer, frozenTimer]]",
+      "projectiles": "[[team, x, y]]",
+      "hazards": "[[typeCode, team, x, y, bounceAnim]]",
+      "zones": "[[x, y, r, life]]",
+      "terrainOps": "[{ op, ... }]",
+      "events": "[{ type, ... }]"
+    },
+    "match_end": {
+      "winner": "number (-1=draw, 0=Mosskins, 1=Embers)",
+      "reason": "string",
+      "scores": "[number, number]",
+      "allSecrets": "[[id, id], [id, id]]"
+    },
+    "error": { "message": "string" }
+  }
+}

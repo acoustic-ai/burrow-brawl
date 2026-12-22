@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: burrow-brawl
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"

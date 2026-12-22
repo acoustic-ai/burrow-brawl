@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Burrow Brawl — Global 1v1 Portrait</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%;
+      background: #0c1220; color: #f8fafc;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    #appShell {
+      position: relative; width: 100%; max-width: 460px; margin: 0 auto;
+      display: flex; flex-direction: column; background: #0c1220; overflow: hidden;
+    }
+    #stage {
+      position: relative; width: 100%; display: flex;
+      align-items: center; justify-content: center; overflow: hidden; background: #132238;
+    }
+    #gameCanvas {
+      display: block; width: 100%; height: auto; aspect-ratio: 360 / 560;
+      touch-action: none; cursor: crosshair;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.80); backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .glass-strong {
+      background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(148, 163, 184, 0.30);
+    }
+    .hud-top {
+      position: absolute; top: 0; left: 0; right: 0;
+      padding: max(8px, env(safe-area-inset-top)) 10px 0 10px;
+      pointer-events: none; z-index: 20; display: flex; flex-direction: column; gap: 6px;
+    }
+    .hud-score {
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      gap: 8px; border-radius: 16px; padding: 6px 10px; pointer-events: auto;
+    }
+    .hud-controls { display: flex; align-items: center; justify-content: space-between; gap: 4px; pointer-events: auto; }
+    .hud-btn { border-radius: 8px; padding: 4px 7px; font-size: 11px; line-height: 1.1; font-weight: 700; color: #f1f5f9; cursor: pointer; white-space: nowrap; }
+    .hint-wrap { position: absolute; bottom: 8px; left: 10px; right: 10px; display: flex; justify-content: center; pointer-events: none; z-index: 20; }
+    #toolHint { border-radius: 999px; padding: 4px 12px; font-size: 11px; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .dock-bar { width: 100%; padding: 8px 8px max(10px, env(safe-area-inset-bottom)) 8px; border-top: 1px solid rgba(148, 163, 184, 0.24); z-index: 20; flex-shrink: 0; }
+    #toolDock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .tool-btn {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      border-radius: 14px; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.65);
+      padding: 8px 4px; cursor: pointer; color: #f8fafc; min-width: 0; transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .tool-active { border-color: #2dd4bf !important; background: rgba(20, 184, 166, 0.24) !important; box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.55); transform: translateY(-2px); }
+    .tool-secret { border-color: rgba(251, 191, 36, 0.45); background: linear-gradient(180deg, rgba(251, 191, 36, 0.14), rgba(15, 23, 42, 0.6)); }
+    .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 30; }
+    .is-hidden { display: none !important; }
+    input.code-input {
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 12px;
+      color: #fff; padding: 9px 10px; font-family: ui-monospace, monospace; font-size: 14px; font-weight: 800;
+      text-transform: uppercase; text-align: center; letter-spacing: 0.16em; width: 100px; outline: none;
+    }
+    .primary-btn {
+      width: 100%; padding: 11px; border: none; border-radius: 14px; font-weight: 900; font-size: 13px;
+      cursor: pointer; background: linear-gradient(135deg, #14b8a6, #2dd4bf); color: #042f2e;
+    }
+    .pro-btn {
+      width: 100%; padding: 11px; border: none; border-radius: 14px; font-weight: 900; font-size: 13px;
+      cursor: pointer; background: linear-gradient(135deg, #f59e0b, #fde047); color: #1e1b0b;
+    }
+    .sec-btn {
+      padding: 8px 10px; border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 12px; font-weight: 700;
+      font-size: 12px; cursor: pointer; background: rgba(30, 41, 59, 0.85); color: #f8fafc;
+    }
+    .map-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      max-height: 290px; overflow-y: auto; padding-right: 2px; text-align: left;
+    }
+    .map-card {
+      padding: 8px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.8); cursor: pointer; color: #f8fafc;
+    }
+    .map-card.selected { border-color: #2dd4bf; background: rgba(20, 184, 166, 0.22); }
+    .map-card.locked { border-color: rgba(251, 191, 36, 0.38); opacity: 0.88; }
+  </style>
+</head>
+<body>
+  <div id="appShell">
+    <div id="stage">
+      <canvas id="gameCanvas" width="720" height="1120"></canvas>
+
+      <!-- Top HUD -->
+      <div class="hud-top">
+        <div class="glass hud-score">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span style="width:10px;height:10px;border-radius:999px;background:#2dd4bf;box-shadow:0 0 8px #2dd4bf;flex-shrink:0;"></span>
+            <div style="min-width:0;line-height:1.15;">
+              <div id="t0Label" style="font-size:11px;font-weight:800;color:#5eead4;">MOSSKINS</div>
+              <div style="font-family:ui-monospace,monospace;font-size:12px;font-weight:800;"><span id="p0Score">0</span><span style="color:#94a3b8;">/100</span></div>
+              <div style="font-family:ui-monospace,monospace;font-size:10px;color:#cbd5e1;"><span id="p0Alive">0</span> on · <span id="p0Queue">100</span></div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;border-left:1px solid rgba(148,163,184,0.22);border-right:1px solid rgba(148,163,184,0.22);padding:0 10px;line-height:1.15;">
+            <div id="timerDisplay" style="font-family:ui-monospace,monospace;font-weight:900;font-size:14px;">03:00</div>
+            <div style="display:flex;gap:4px;font-size:10px;font-family:ui-monospace,monospace;margin-top:2px;">
+              <span style="color:#bae6fd;opacity:0.8;">WIND</span>
+              <span id="windText" style="font-weight:800;color:#7dd3fc;">CALM</span>
+            </div>
+            <div style="width:74px;height:4px;border-radius:999px;background:rgba(15,23,42,0.85);overflow:hidden;position:relative;margin-top:3px;">
+              <div id="windBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#38bdf8,#a5f3fc);left:50%;width:0%;transition:all 0.2s;"></div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;text-align:right;">
+            <div style="min-width:0;line-height:1.15;">
+              <div id="t1Label" style="font-size:11px;font-weight:800;color:#fdba74;">EMBERS</div>
+              <div style="font-family:ui-monospace,monospace;font-size:12px;font-weight:800;"><span id="p1Score">0</span><span style="color:#94a3b8;">/100</span></div>
+              <div style="font-family:ui-monospace,monospace;font-size:10px;color:#cbd5e1;"><span id="p1Alive">0</span> on · <span id="p1Queue">100</span></div>
+            </div>
+            <span style="width:10px;height:10px;border-radius:999px;background:#fb923c;box-shadow:0 0 8px #fb923c;flex-shrink:0;"></span>
+          </div>
+        </div>
+
+        <div class="hud-controls">
+          <div style="display:flex;gap:4px;align-items:center;min-width:0;">
+            <span id="roomBadge" class="glass hud-btn" style="color:#5eead4;">LOBBY</span>
+            <button id="musicBtn" class="glass hud-btn" style="color:#5eead4;" title="Toggle EDM Music">🎵</button>
+            <button id="nextSongBtn" class="glass hud-btn" style="color:#fde047;" title="Next EDM Song (10 tracks)">⏭</button>
+            <button id="sfxBtn" class="glass hud-btn" title="Toggle SFX">🔊</button>
+            <button id="fsBtn" class="glass hud-btn" title="Fullscreen">⛶</button>
+            <button id="lobbyBtn" class="glass hud-btn">Menu</button>
+          </div>
+          <div id="enemySecrets" style="display:flex;gap:4px;flex-shrink:0;"></div>
+        </div>
+      </div>
+
+      <!-- Lobby Overlay -->
+      <div id="lobbyOverlay" class="overlay" style="background:radial-gradient(circle at 50% 45%, rgba(12,18,32,0.35), rgba(12,18,32,0.84));">
+        <div class="glass-strong" style="border-radius:24px;padding:18px;width:100%;max-width:340px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.5);">
+          <div style="font-size:23px;font-weight:900;color:#fff;">Burrow Brawl</div>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.16em;color:#5eead4;text-transform:uppercase;margin:2px 0 10px 0;">22 Maps · 10 EDM Tracks · Global 1v1</div>
+
+          <!-- Selected Map & Track Strip -->
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <button id="openMapsBtn" class="sec-btn" style="flex:1.25;border-color:#2dd4bf;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              🗺 <span id="selectedMapLabel">Sunken Canyon</span> (22)
+            </button>
+            <button id="cycleTrackLobbyBtn" class="sec-btn" style="flex:1;color:#fde047;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              🎵 <span id="trackNameLabel">Neon Burrow</span>
+            </button>
+          </div>
+
+          <button id="quickBtn" class="primary-btn" style="margin-bottom:7px;">🌍 Play Anyone (Quick Match)</button>
+
+          <div style="display:flex;gap:6px;margin-bottom:7px;">
+            <button id="createRoomBtn" class="sec-btn" style="flex:1;border-color:rgba(251,191,36,0.55);color:#fde047;">🤝 Invite Friend</button>
+            <input id="codeInput" class="code-input" maxlength="4" placeholder="CODE" />
+            <button id="joinRoomBtn" class="sec-btn" style="color:#5eead4;">Join</button>
+          </div>
+
+          <div id="inviteBox" class="is-hidden" style="border-radius:14px;padding:10px;margin-bottom:7px;background:rgba(15,23,42,0.85);border:1px solid rgba(45,212,191,0.4);">
+            <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;">Share Room Code or Link</div>
+            <div id="inviteCodeBig" style="font-family:ui-monospace,monospace;font-size:22px;font-weight:900;letter-spacing:0.22em;color:#fde047;margin:2px 0 6px 0;">----</div>
+            <button id="copyInviteBtn" class="sec-btn" style="width:100%;color:#5eead4;border-color:rgba(45,212,191,0.5);">📋 Copy / Share Invite Link</button>
+          </div>
+
+          <button id="soloBtn" class="sec-btn" style="width:100%;margin-bottom:7px;">🤖 Solo Practice vs AI</button>
+          <button id="openPaywallBtn" class="pro-btn" style="margin-bottom:8px;">⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)</button>
+
+          <div id="lobbyStatus" style="font-size:11px;color:#94a3b8;min-height:16px;">Connecting to server...</div>
+        </div>
+      </div>
+
+      <!-- 22-Map Picker Modal -->
+      <div id="mapModal" class="overlay is-hidden" style="background:rgba(12,18,32,0.84);backdrop-filter:blur(5px);z-index:35;">
+        <div class="glass-strong" style="border-radius:22px;padding:16px;width:100%;max-width:344px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <div>
+              <div style="font-size:16px;font-weight:900;">Choose Arena (22 Maps)</div>
+              <div id="mapCountSub" style="font-size:10px;color:#94a3b8;">6 Free · 16 Pro Maps</div>
+            </div>
+            <button id="closeMapModalBtn" class="sec-btn" style="padding:5px 10px;">✕</button>
+          </div>
+          <div id="mapGrid" class="map-grid"></div>
+        </div>
+      </div>
+
+      <!-- Pro Paywall Modal -->
+      <div id="paywallModal" class="overlay is-hidden" style="background:rgba(12,18,32,0.86);backdrop-filter:blur(6px);z-index:40;">
+        <div class="glass-strong" style="border-radius:24px;padding:20px;width:100%;max-width:334px;text-align:center;border-color:rgba(251,191,36,0.5);">
+          <div style="font-size:28px;margin-bottom:4px;">👑</div>
+          <div style="font-size:20px;font-weight:900;color:#fde047;">Burrow Brawl PRO</div>
+          <div id="paywallReason" style="font-size:12px;color:#cbd5e1;margin:6px 0 12px 0;">One-time upgrade — zero pay-to-win!</div>
+          <div style="text-align:left;font-size:12px;background:rgba(15,23,42,0.75);border-radius:14px;padding:10px 12px;margin-bottom:14px;line-height:1.7;">
+            <div>✅ <strong>Remove All Ads</strong> permanently</div>
+            <div>✅ <strong>Unlock all 16 Premium Maps</strong> (22 total)</div>
+            <div>✅ <strong>Host Pro Maps</strong> for friends to play free!</div>
+            <div>✅ Includes all <strong>10 EDM Soundtrack</strong> tracks</div>
+          </div>
+          <button id="buyProBtn" class="pro-btn" style="margin-bottom:8px;">Unlock Pro Pack — $3.99</button>
+          <div style="display:flex;gap:8px;">
+            <button id="restoreProBtn" class="sec-btn" style="flex:1;font-size:11px;">Restore Purchase</button>
+            <button id="closePaywallBtn" class="sec-btn" style="flex:1;font-size:11px;">Maybe Later</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- End Overlay -->
+      <div id="endOverlay" class="overlay is-hidden" style="background:rgba(12,18,32,0.78);backdrop-filter:blur(4px);">
+        <div class="glass-strong" style="border-radius:24px;padding:20px;width:100%;max-width:330px;text-align:center;">
+          <div id="endTitle" style="font-size:28px;font-weight:900;">Victory!</div>
+          <div id="endScore" style="font-family:ui-monospace,monospace;font-size:20px;font-weight:900;margin-top:4px;"></div>
+          <div id="endReason" style="font-size:12px;color:#cbd5e1;margin:6px 0 10px 0;"></div>
+          <div id="endSecrets" style="font-size:11px;color:#e2e8f0;margin-bottom:10px;"></div>
+          <div id="adNotice" style="font-size:10px;color:#94a3b8;margin-bottom:8px;"></div>
+          <div id="rematchStatus" style="font-size:11px;font-weight:700;color:#fde047;min-height:16px;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:8px;">
+            <button id="rematchBtn" class="primary-btn" style="flex:1;">🔄 Play Again</button>
+            <button id="backLobbyBtn" class="sec-btn" style="flex:1;">Lobby</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hint-wrap"><div id="toolHint" class="glass">Connect to play 1v1 with hidden secret tools!</div></div>
+    </div>
+
+    <div id="dockBar" class="glass-strong dock-bar"><div id="toolDock"></div></div>
+  </div>
+
+<script type="module">
+  import { createBurrowAudio } from './audio.js';
+  const AudioFX = createBurrowAudio();
+
+  const W = 360, H = 560, DPR = 2;
+  const EMPTY = 0, DIRT = 1, ROCK = 2, STEEL = 3, STAIRS = 4, HAZARD = 5;
+
+  const TOOLS = {
+    dig:       { name: 'Dig',     short: 'DIG',    icon: '⛏', desc: 'Press your critter & drag arrow to dig · Rock blocks digging!' },
+    stairs:    { name: 'Stairs',  short: 'STAIR',  icon: '🪜', desc: 'Tap your critter to build a diagonal wooden staircase.' },
+    bomb:      { name: 'Bomb',    short: 'BOMB',   icon: '💣', desc: 'Tap your critter for 3s fuse — blasts Dirt, Rock & enemies!' },
+    mortar:    { name: 'Mortar',  short: 'MORTAR', icon: '🚀', desc: 'SECRET: Drag anywhere to lob a wind-curved bomb!' },
+    mine:      { name: 'Mine',    short: 'MINE',   icon: '💥', desc: 'SECRET: Tap ground to plant an invisible mine!' },
+    freeze:    { name: 'Freeze',  short: 'FREEZE', icon: '❄', desc: 'SECRET: Tap anywhere to freeze opponent critters!' },
+    spring:    { name: 'Spring',  short: 'SPRING', icon: '🌀', desc: 'SECRET: Tap ground to bounce critters backward!' },
+    blocker:   { name: 'Blocker', short: 'BLOCK',  icon: '🛡', desc: 'SECRET: Tap your critter to turn it into a wall.' },
+    parachute: { name: 'Chute',   short: 'CHUTE',  icon: '☂', desc: 'SECRET: Tap your critter to glide safely on Wind!' }
+  };
+
+  function roundRectPath(c, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad);
+    c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath();
+  }
+  function hash2(x, y) {
+    let n = (x * 374761393 + y * 668265263) ^ 0x5bf03635;
+    n = (n ^ (n >> 13)) * 1274126177;
+    return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+  }
+
+  let MAP_DATA = { themes: { canyon: { skyTop: '#1e3a5f', skyMid: '#7dd3fc', glow: '#fde68a', cave: '#1b1d33', lava: '#3f1515' } }, maps: [] };
+  let isPro = localStorage.getItem('burrowPro') === '1';
+  let matchesPlayed = 0;
+
+  const grid = new Uint8Array(W * H);
+  const tCan = document.createElement('canvas'); tCan.width = W; tCan.height = H;
+  const tCtx = tCan.getContext('2d');
+  const tImg = tCtx.createImageData(W, H);
+  const isSolid = m => m === DIRT || m === ROCK || m === STEEL || m === STAIRS;
+
+  function fillRectMat(x, y, w, h, m) {
+    const x0 = Math.max(0, x | 0), y0 = Math.max(0, y | 0);
+    const x1 = Math.min(W - 1, (x + w - 1) | 0), y1 = Math.min(H - 1, (y + h - 1) | 0);
+    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) grid[yy * W + xx] = m;
+  }
+  function fillPolyMat(pts, m) {
+    let minY = H, maxY = 0;
+    for (const p of pts) { if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+    minY = Math.max(0, Math.floor(minY)); maxY = Math.min(H - 1, Math.ceil(maxY));
+    for (let y = minY; y <= maxY; y++) {
+      const xs = [];
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const yi = pts[i][1], yj = pts[j][1];
+        if ((yi > y) !== (yj > y)) xs.push(pts[i][0] + ((y - yi) * (pts[j][0] - pts[i][0])) / (yj - yi));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k < xs.length; k += 2) {
+        const xa = Math.max(0, Math.floor(xs[k])), xb = Math.min(W - 1, Math.ceil(xs[k + 1] ?? xs[k]));
+        for (let x = xa; x <= xb; x++) grid[y * W + x] = m;
+      }
+    }
+  }
+  function fillRockMat(cx, cy, r, onlyDirt) {
+    const pad = r + 5, x0 = Math.max(0, Math.floor(cx - pad)), x1 = Math.min(W - 1, Math.ceil(cx + pad));
+    const y0 = Math.max(0, Math.floor(cy - pad)), y1 = Math.min(H - 1, Math.ceil(cy + pad));
+    const seed = cx * 0.13 + cy * 0.07;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x - cx, dy = y - cy;
+      const ang = Math.atan2(dy, dx);
+      const lim = r * (0.9 + 0.14 * Math.sin(ang * 3 + seed) + 0.08 * Math.cos(ang * 5 - seed * 1.4));
+      if (dx * dx + dy * dy <= lim * lim) {
+        const cur = grid[y * W + x];
+        if (onlyDirt ? cur === DIRT : (cur === DIRT || cur === EMPTY)) grid[y * W + x] = ROCK;
+      }
+    }
+  }
+  function buildMapById(id) {
+    const def = MAP_DATA.maps[id] || MAP_DATA.maps[0];
+    if (!def) return;
+    currentMapDef = def;
+    grid.fill(EMPTY);
+    fillRectMat(0, 0, W, 6, STEEL); fillRectMat(0, H - 6, W, 6, STEEL);
+    fillRectMat(0, 0, 6, H, STEEL); fillRectMat(W - 6, 0, 6, H, STEEL);
+    fillRectMat(6, 534, W - 12, 20, HAZARD);
+    for (const poly of def.polys) fillPolyMat(poly, DIRT);
+    for (const [cx, cy, r, onlyDirt] of def.rocks) fillRockMat(cx, cy, r, onlyDirt);
+    for (const [x, y, w, h] of def.steel) fillRectMat(x, y, w, h, STEEL);
+    spawns = def.spawns; goals = def.goals;
+    paintTerrain();
+  }
+  function paintTerrain(x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1) {
+    const bx0 = Math.max(0, x0 | 0), by0 = Math.max(0, y0 | 0), bx1 = Math.min(W - 1, x1 | 0), by1 = Math.min(H - 1, y1 | 0);
+    const d = tImg.data;
+    const theme = currentMapDef?.theme || 'canyon';
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+      const i = y * W + x, p = i * 4, m = grid[i];
+      if (m === EMPTY) { d[p] = d[p + 1] = d[p + 2] = d[p + 3] = 0; continue; }
+      const h = hash2(x, y), h2 = hash2(x >> 2, y >> 2);
+      const up = y > 0 && grid[i - W] === EMPTY, up2 = y > 2 && grid[i - W * 2] === EMPTY;
+      let r = 0, g = 0, b = 0;
+      if (m === DIRT) {
+        if (up || up2) {
+          if (theme === 'glacier') { r = 215 + h * 35; g = 242 + h * 12; b = 255; }
+          else if (theme === 'volcano') { r = 90 + h * 24; g = 62 + h * 18; b = 70 + h * 16; }
+          else if (theme === 'desert') { r = 228 + h * 20; g = 186 + h * 18; b = 104 + h * 16; }
+          else if (theme === 'twilight') { r = 132 + h * 28; g = 92 + h * 26; b = 210 + h * 30; }
+          else { r = (48 + h * 24) * (up ? 1.15 : 1); g = (176 + h * 36) * (up ? 1.15 : 1); b = 82 + h * 22; }
+        } else {
+          const st = Math.sin((y + Math.sin(x * 0.05) * 4) * 0.22) * 14;
+          if (theme === 'glacier') { r = 74 + st; g = 104 + st * 0.8; b = 138 + st * 0.6; }
+          else if (theme === 'desert') { r = 178 + st; g = 114 + st * 0.6; b = 64 + st * 0.4; }
+          else { r = 136 + st + (h2 - 0.5) * 18; g = 86 + st * 0.65; b = 52 + st * 0.4; }
+        }
+      } else if (m === ROCK) {
+        const base = 98 + (up ? 30 : 0) + (h > 0.94 ? 50 : 0) + (h2 - 0.5) * 24; r = base - 8; g = base + 6; b = base + 26;
+      } else if (m === STEEL) { r = 68 + h * 10; g = 78 + h * 10; b = 96 + h * 10; }
+      else if (m === STAIRS) { r = 228; g = 160; b = 68; }
+      else if (m === HAZARD) { r = 248; g = 90 + h * 45; b = 26; }
+      d[p] = Math.max(0, Math.min(255, r)); d[p + 1] = Math.max(0, Math.min(255, g)); d[p + 2] = Math.max(0, Math.min(255, b)); d[p + 3] = 255;
+    }
+    tCtx.putImageData(tImg, 0, 0, bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
+  }
+  function applyTerrainOp(op) {
+    if (op.op === 'boom' || op.op === 'dig') {
+      const r = op.r, x0 = Math.max(6, Math.floor(op.x - r)), x1 = Math.min(W - 7, Math.ceil(op.x + r));
+      const y0 = Math.max(6, Math.floor(op.y - r)), y1 = Math.min(H - 7, Math.ceil(op.y + r));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const dx = x - op.x, dy = y - op.y;
+        const wob = op.op === 'boom' ? (hash2(x >> 1, y >> 1) - 0.5) * 3.2 : 0;
+        if (dx * dx + dy * dy <= r * r + wob * r * 0.45) {
+          const m = grid[y * W + x];
+          if (m === DIRT || m === STAIRS || (op.op === 'boom' && m === ROCK)) grid[y * W + x] = EMPTY;
+        }
+      }
+      paintTerrain(x0 - 3, y0 - 7, x1 + 3, y1 + 4);
+    } else if (op.op === 'stairs') {
+      for (let ox = 0; ox < 6; ox++) {
+        const px = op.x + op.dir * ox;
+        if (px >= 0 && px < W && op.y >= 0 && op.y < H && grid[op.y * W + px] === EMPTY) grid[op.y * W + px] = STAIRS;
+        if (px >= 0 && px < W && op.y + 1 < H && grid[(op.y + 1) * W + px] === EMPTY) grid[(op.y + 1) * W + px] = STAIRS;
+      }
+      paintTerrain(op.x - 6, op.y - 2, op.x + 6, op.y + 3);
+    }
+  }
+
+  const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+  const appShell = document.getElementById('appShell'), dockBar = document.getElementById('dockBar');
+  const lobbyOverlay = document.getElementById('lobbyOverlay'), endOverlay = document.getElementById('endOverlay');
+  const mapModal = document.getElementById('mapModal'), paywallModal = document.getElementById('paywallModal');
+  const lobbyStatus = document.getElementById('lobbyStatus'), roomBadge = document.getElementById('roomBadge');
+  const toolDock = document.getElementById('toolDock'), toolHint = document.getElementById('toolHint');
+  const enemySecretsEl = document.getElementById('enemySecrets');
+
+  let ws = null, myTeam = 0, mapId = 0, selectedMapChoice = 0, currentMapDef = null, inMatch = false;
+  let spawns = [{ x: 38, y: 102, dir: 1 }, { x: 322, y: 128, dir: -1 }];
+  let goals = [{ x: 314, y: 452 }, { x: 46, y: 452 }];
+  let myTools = [], enemySecrets = [], critters = [], projectiles = [], hazards = [], zones = [];
+  let wind = 0.25, remainingTicks = 5400, selectedSlot = 0, animTime = 0, shake = 0;
+  let popups = [], particles = [], currentInviteCode = '';
+  const pointer = { x: W / 2, y: H / 2, down: false, inside: false, anchor: null, digAngle: Math.PI * 0.5, mvx: 0, mvy: 0 };
+
+  function fitLayout() {
+    const vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+    const dockH = (dockBar && dockBar.offsetHeight) ? dockBar.offsetHeight : 88;
+    const aspect = W / H;
+    if (vh >= 440 && vw >= 280) {
+      const w = Math.min(vw, Math.floor(Math.max(320, vh - dockH) * aspect), 520);
+      if (w >= 240) { appShell.style.maxWidth = w + 'px'; canvas.style.width = w + 'px'; canvas.style.height = Math.round(w / aspect) + 'px'; return; }
+    }
+    appShell.style.maxWidth = '420px'; canvas.style.width = '100%'; canvas.style.height = 'auto';
+  }
+  window.addEventListener('resize', fitLayout);
+
+  function updateProUI() {
+    const proBtn = document.getElementById('openPaywallBtn');
+    if (isPro) {
+      proBtn.textContent = '👑 PRO UNLOCKED — Ad-Free + All 22 Maps';
+      proBtn.style.opacity = '0.78';
+    } else {
+      proBtn.textContent = '⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)';
+      proBtn.style.opacity = '1';
+    }
+    renderMapGrid();
+  }
+
+  function showPaywall(reason = 'One-time upgrade — zero pay-to-win!') {
+    document.getElementById('paywallReason').textContent = reason;
+    paywallModal.classList.remove('is-hidden');
+  }
+
+  function renderMapGrid() {
+    const mg = document.getElementById('mapGrid');
+    if (!mg) return;
+    document.getElementById('mapCountSub').textContent = isPro
+      ? '👑 PRO ACTIVE — All 22 Maps Unlocked!'
+      : '6 Free Maps · 16 Pro Maps Locked';
+    mg.innerHTML = '';
+    for (const m of MAP_DATA.maps) {
+      const locked = m.premium && !isPro;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `map-card ${m.id === selectedMapChoice ? 'selected' : ''} ${locked ? 'locked' : ''}`;
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+          <span style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.id + 1}. ${m.name}</span>
+          <span style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:999px;${locked ? 'background:#f59e0b;color:#1e1b0b;' : m.premium ? 'background:rgba(45,212,191,0.22);color:#5eead4;' : 'background:rgba(148,163,184,0.22);color:#cbd5e1;'}">${locked ? '🔒 PRO' : m.premium ? 'PRO' : 'FREE'}</span>
+        </div>
+        <div style="font-size:9px;color:#94a3b8;text-transform:uppercase;margin-top:2px;">${m.theme}</div>
+      `;
+      card.onclick = () => {
+        AudioFX.unlock(); AudioFX.click();
+        if (locked) {
+          showPaywall(`"${m.name}" is 1 of 16 Pro Maps. Unlock all 16 + remove ads for $3.99!`);
+          return;
+        }
+        selectedMapChoice = m.id;
+        document.getElementById('selectedMapLabel').textContent = m.name;
+        buildMapById(m.id);
+        mapModal.classList.add('is-hidden');
+        renderMapGrid();
+      };
+      mg.appendChild(card);
+    }
+  }
+
+  function updateTrackLabel(toast = false) {
+    const tr = AudioFX.getCurrentTrack();
+    document.getElementById('trackNameLabel').textContent = tr.name;
+    if (toast) popups.push({ x: W / 2, y: 74, text: `🎵 ${tr.id + 1}/10 ${tr.name} (${tr.bpm} BPM)`, color: '#fde047', life: 64 });
+  }
+
+  function renderDock() {
+    toolDock.innerHTML = '';
+    myTools.forEach((slot, i) => {
+      const m = TOOLS[slot.id] || { short: slot.id, icon: '?', desc: '' };
+      const btn = document.createElement('button');
+      btn.className = `tool-btn ${i === selectedSlot ? 'tool-active' : slot.secret ? 'tool-secret' : ''}`;
+      if (slot.count <= 0) btn.style.opacity = '0.35';
+      btn.innerHTML = `
+        ${slot.secret ? `<span style="position:absolute;top:-6px;right:4px;font-size:8px;font-weight:900;padding:1px 5px;border-radius:999px;background:#f59e0b;color:#1e1b0b;">SECRET</span>` : ''}
+        <span style="font-size:18px;">${m.icon}</span>
+        <span style="font-size:10px;font-weight:800;margin-top:3px;">${m.short}</span>
+        <span style="font-family:ui-monospace,monospace;font-size:10px;font-weight:900;color:#99f6e4;">×${slot.count}</span>
+      `;
+      btn.onclick = () => { selectedSlot = i; renderDock(); };
+      toolDock.appendChild(btn);
+    });
+    const cur = myTools[selectedSlot];
+    if (cur && TOOLS[cur.id]) toolHint.textContent = TOOLS[cur.id].desc;
+  }
+
+  function renderEnemySecrets() {
+    enemySecretsEl.innerHTML = enemySecrets.map(s => {
+      if (s.revealed && s.id && TOOLS[s.id]) {
+        return `<span class="glass hud-btn" style="color:#fdba74;border-color:rgba(251,146,60,0.7);">${TOOLS[s.id].icon} ${TOOLS[s.id].short}</span>`;
+      }
+      return `<span class="glass hud-btn" style="color:#cbd5e1;">?</span>`;
+    }).join('');
+  }
+
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  function connectWS() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}`);
+    ws.onopen = () => {
+      const joinCode = new URLSearchParams(location.search).get('join');
+      if (joinCode && joinCode.length === 4) {
+        document.getElementById('codeInput').value = joinCode.toUpperCase();
+        lobbyStatus.textContent = `Joining friend's room ${joinCode.toUpperCase()}...`;
+        send({ type: 'join_room', code: joinCode.toUpperCase() });
+      } else {
+        lobbyStatus.textContent = 'Connected! Play anyone worldwide, invite a friend, or practice vs AI.';
+        lobbyStatus.style.color = '#5eead4';
+      }
+    };
+    ws.onclose = () => { lobbyStatus.textContent = 'Disconnected — retrying...'; lobbyStatus.style.color = '#fb7185'; setTimeout(connectWS, 2000); };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'paywall_required') {
+        showPaywall(`"${msg.mapName}" requires Burrow Brawl PRO (${msg.price}) — unlocks all 16 Pro maps & removes ads!`);
+      } else if (msg.type === 'room_created') {
+        currentInviteCode = msg.code;
+        document.getElementById('inviteCodeBig').textContent = msg.code;
+        document.getElementById('inviteBox').classList.remove('is-hidden');
+        lobbyStatus.textContent = `Waiting for your friend to join room ${msg.code}...`;
+        lobbyStatus.style.color = '#fde047';
+        roomBadge.textContent = `ROOM ${msg.code}`;
+      } else if (msg.type === 'waiting_quick_match') {
+        document.getElementById('inviteBox').classList.add('is-hidden');
+        lobbyStatus.textContent = 'Matching you with a player worldwide...';
+        lobbyStatus.style.color = '#fde047';
+      } else if (msg.type === 'error') {
+        lobbyStatus.textContent = msg.message;
+        lobbyStatus.style.color = '#fb7185';
+      } else if (msg.type === 'rematch_status') {
+        const el = document.getElementById('rematchStatus');
+        el.textContent = msg.requestedBy === myTeam
+          ? `Waiting for opponent to click Play Again (${msg.ready}/${msg.total})...`
+          : `Opponent wants a rematch! Tap Play Again (${msg.ready}/${msg.total})!`;
+      } else if (msg.type === 'match_start') {
+        inMatch = true; myTeam = msg.teamId; mapId = msg.mapId;
+        wind = msg.wind; myTools = msg.myTools; enemySecrets = msg.enemySecrets;
+        critters = []; projectiles = []; hazards = []; zones = []; popups = []; particles = [];
+        buildMapById(mapId);
+        document.getElementById('inviteBox').classList.add('is-hidden');
+        document.getElementById('rematchStatus').textContent = '';
+        roomBadge.textContent = `${msg.mapName}`;
+        document.getElementById('t0Label').textContent = myTeam === 0 ? 'YOU (MOSS)' : 'MOSSKINS';
+        document.getElementById('t1Label').textContent = myTeam === 1 ? 'YOU (EMBER)' : 'EMBERS';
+        lobbyOverlay.classList.add('is-hidden');
+        endOverlay.classList.add('is-hidden');
+        AudioFX.startMusic('normal');
+        updateTrackLabel(true);
+        renderDock(); renderEnemySecrets(); fitLayout();
+      } else if (msg.type === 'state') {
+        remainingTicks = msg.remainingTicks; wind = msg.wind;
+        if (remainingTicks <= 900) AudioFX.setIntensity('clutch');
+        myTools = msg.myTools; enemySecrets = msg.enemySecrets;
+        critters = msg.critters; projectiles = msg.projectiles; hazards = msg.hazards; zones = msg.zones;
+        document.getElementById('p0Score').textContent = msg.teams[0].exited;
+        document.getElementById('p0Alive').textContent = msg.teams[0].alive;
+        document.getElementById('p0Queue').textContent = msg.teams[0].queue;
+        document.getElementById('p1Score').textContent = msg.teams[1].exited;
+        document.getElementById('p1Alive').textContent = msg.teams[1].alive;
+        document.getElementById('p1Queue').textContent = msg.teams[1].queue;
+        const secs = Math.ceil(remainingTicks / 30);
+        document.getElementById('timerDisplay').textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+        const st = Math.round(Math.abs(wind) * 20);
+        document.getElementById('windText').textContent = st <= 1 ? 'CALM' : (wind > 0 ? `►${st}` : `◄${st}`);
+        const pct = Math.min(50, Math.abs(wind) * 50);
+        const wb = document.getElementById('windBar'); wb.style.left = wind >= 0 ? '50%' : `${50 - pct}%`; wb.style.width = `${pct}%`;
+
+        for (const op of (msg.terrainOps || [])) {
+          applyTerrainOp(op);
+          if (op.op === 'stairs') AudioFX.stair();
+          else if (op.op === 'dig') AudioFX.dig();
+        }
+        for (const e of (msg.events || [])) {
+          if (e.type === 'boom') {
+            AudioFX.boom(Boolean(e.rockBroken));
+            shake = Math.min(9, shake + 5.5);
+            for (let k = 0; k < 16; k++) {
+              const a = Math.random() * 6.28, sp = 1.5 + Math.random() * 3;
+              particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 26, color: k % 2 ? '#fb923c' : '#fef08a' });
+            }
+            if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 });
+            else if (e.label) popups.push({ x: e.x, y: e.y - 12, text: e.label, color: '#fef08a', life: 42 });
+          } else if (e.type === 'clink') { AudioFX.clink(); popups.push({ x: e.x, y: e.y, text: 'ROCK! BOMB IT', color: '#e2e8f0', life: 44 }); }
+          else if (e.type === 'launch') AudioFX.launch();
+          else if (e.type === 'freeze') AudioFX.freeze();
+          else if (e.type === 'exit') AudioFX.exit(e.team === myTeam);
+          else if (e.type === 'secret_revealed' && e.team !== myTeam) {
+            AudioFX.reveal();
+            popups.push({ x: W / 2, y: 74, text: `ENEMY USED ${e.toolId.toUpperCase()}!`, color: '#fdba74', life: 64 });
+          }
+        }
+        renderDock(); renderEnemySecrets();
+      } else if (msg.type === 'match_end') {
+        inMatch = false; matchesPlayed++;
+        AudioFX.setIntensity('lobby');
+        AudioFX.nextTrack(); updateTrackLabel(false);
+        const won = msg.winner === myTeam, draw = msg.winner === -1;
+        if (!draw) AudioFX.fanfare(won);
+        document.getElementById('endTitle').textContent = draw ? 'Draw!' : won ? 'Victory!' : 'Defeat!';
+        document.getElementById('endTitle').style.color = draw ? '#fff' : won ? '#2dd4bf' : '#fb923c';
+        document.getElementById('endScore').textContent = `${msg.scores[0]}  vs  ${msg.scores[1]}`;
+        document.getElementById('endReason').textContent = msg.reason;
+        document.getElementById('endSecrets').textContent = `Mosskins secrets: ${msg.allSecrets[0].join(', ')} · Embers secrets: ${msg.allSecrets[1].join(', ')}`;
+        document.getElementById('adNotice').textContent = (!isPro && matchesPlayed >= 2 && matchesPlayed % 2 === 0)
+          ? '📺 Interstitial ad slot (skipped automatically for PRO players)'
+          : '';
+        document.getElementById('rematchStatus').textContent = 'Play Again swaps sides & switches map!';
+        endOverlay.classList.remove('is-hidden');
+      }
+    };
+  }
+
+  function findMyNearest(x, y, maxD = 34) {
+    let best = null, bd2 = maxD * maxD;
+    for (const c of critters) {
+      if (c[1] !== myTeam) continue;
+      const dx = c[2] - x, dy = (c[3] - 5) - y, d2 = dx * dx + dy * dy;
+      if (d2 < bd2) { bd2 = d2; best = c; }
+    }
+    return best;
+  }
+  function findMyLowest() {
+    let best = null;
+    for (const c of critters) if (c[1] === myTeam && (!best || c[3] > best[3])) best = c;
+    return best;
+  }
+  function getPos(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }; }
+  function calcMortar() {
+    const c = pointer.anchor;
+    const sx = c ? c[2] : spawns[myTeam].x, sy = c ? c[3] - 6 : spawns[myTeam].y;
+    const dx = pointer.x - sx, dy = pointer.y - sy, dist = Math.hypot(dx, dy) || 1;
+    const p = Math.max(2.4, Math.min(10.5, dist * 0.056));
+    pointer.mvx = (dx / dist) * p; pointer.mvy = (dy / dist) * p;
+  }
+
+  canvas.addEventListener('pointermove', (ev) => {
+    const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.inside = true;
+    const slot = myTools[selectedSlot];
+    if (pointer.down && slot) {
+      if (slot.id === 'dig' && pointer.anchor) {
+        const dx = p.x - pointer.anchor[2], dy = p.y - (pointer.anchor[3] - 4);
+        if (Math.hypot(dx, dy) > 4) pointer.digAngle = Math.atan2(dy, dx);
+      } else if (slot.id === 'mortar') calcMortar();
+    }
+  });
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (!inMatch) return;
+    canvas.setPointerCapture?.(ev.pointerId);
+    const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.down = true; pointer.inside = true;
+    const slot = myTools[selectedSlot]; if (!slot || slot.count <= 0) { pointer.down = false; return; }
+    if (slot.id === 'dig') {
+      const c = findMyNearest(p.x, p.y, 34);
+      if (c) { pointer.anchor = c; pointer.digAngle = Math.PI * 0.5; } else pointer.down = false;
+    } else if (slot.id === 'mortar') {
+      pointer.anchor = findMyNearest(p.x, p.y, 54) || findMyLowest(); calcMortar();
+    } else if (slot.id === 'mine' || slot.id === 'spring' || slot.id === 'freeze') {
+      send({ type: 'use_tool', slot: selectedSlot, x: p.x, y: p.y }); pointer.down = false;
+    } else {
+      const c = findMyNearest(p.x, p.y, 34);
+      if (c) send({ type: 'use_tool', slot: selectedSlot, critterId: c[0] });
+      pointer.down = false;
+    }
+  });
+  canvas.addEventListener('pointerup', (ev) => {
+    if (!pointer.down) return;
+    const p = getPos(ev); pointer.x = p.x; pointer.y = p.y;
+    const slot = myTools[selectedSlot];
+    if (slot && slot.id === 'dig' && pointer.anchor) send({ type: 'use_tool', slot: selectedSlot, critterId: pointer.anchor[0], angle: pointer.digAngle });
+    else if (slot && slot.id === 'mortar') {
+      calcMortar();
+      send({ type: 'use_tool', slot: selectedSlot, critterId: pointer.anchor ? pointer.anchor[0] : -1, vx: pointer.mvx, vy: pointer.mvy });
+    }
+    pointer.down = false; pointer.anchor = null;
+  });
+
+  function draw() {
+    animTime += 0.03;
+    ctx.save(); ctx.scale(DPR, DPR);
+    if (shake > 0.2) { ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= 0.84; }
+
+    const th = MAP_DATA.themes[currentMapDef?.theme || 'canyon'] || MAP_DATA.themes.canyon;
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, th.skyTop); grad.addColorStop(0.32, th.skyMid);
+    grad.addColorStop(0.46, th.glow); grad.addColorStop(0.68, th.cave); grad.addColorStop(1, th.lava);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(tCan, 0, 0);
+
+    spawns.forEach((sp, tid) => {
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = tid === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 2;
+      roundRectPath(ctx, sp.x - 11, sp.y - 16, 22, 22, 6); ctx.fill(); ctx.stroke();
+    });
+    goals.forEach((gl, tid) => {
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = tid === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(gl.x, gl.y - 4, 12.5, Math.PI, 0); ctx.lineTo(gl.x + 12.5, gl.y + 11); ctx.lineTo(gl.x - 12.5, gl.y + 11); ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+
+    for (const z of zones) {
+      ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(z[0], z[1], z[2], 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    for (const h of hazards) {
+      if (h[0] === 0) { ctx.fillStyle = '#5eead4'; ctx.beginPath(); ctx.arc(h[2], h[3] - 2, 4.5, Math.PI, 0); ctx.fill(); }
+      else { ctx.fillStyle = '#a78bfa'; ctx.fillRect(h[2] - 7, h[3] - 6, 14, 4); }
+    }
+    for (const c of critters) {
+      const tid = c[1], x = c[2], y = c[3], dir = c[4], st = c[5], chute = c[6], bomb = c[7], frz = c[8];
+      if (chute && st === 1) { ctx.fillStyle = tid === 0 ? '#4ade80' : '#fb7185'; ctx.beginPath(); ctx.arc(x, y - 14, 7.5, Math.PI, 0); ctx.fill(); }
+      ctx.fillStyle = tid === 0 ? '#14b8a6' : '#f97316'; ctx.beginPath(); ctx.arc(x, y - 5, 4.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = tid === 0 ? '#86efac' : '#fde047'; ctx.beginPath(); ctx.arc(x + dir * 1.4, y - 10.5, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + dir * 1.8, y - 5.4, 1.0, 0, Math.PI * 2); ctx.fill();
+      if (frz > 0) { ctx.fillStyle = 'rgba(125,211,252,0.52)'; ctx.fillRect(x - 6, y - 11, 12, 12); }
+      if (bomb > 0) {
+        ctx.fillStyle = bomb % 10 < 5 ? '#ef4444' : '#facc15'; ctx.beginPath(); ctx.arc(x, y - 16, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.fillText(String(Math.ceil(bomb / 30)), x, y - 13.5);
+      }
+    }
+    for (const p of projectiles) {
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = p[0] === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(p[1], p[2], 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    const slot = myTools[selectedSlot];
+    if (inMatch && pointer.down && slot) {
+      if (slot.id === 'dig' && pointer.anchor) {
+        const ax = pointer.anchor[2], ay = pointer.anchor[3] - 4;
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(pointer.digAngle) * 30, ay + Math.sin(pointer.digAngle) * 30); ctx.stroke();
+      } else if (slot.id === 'mortar') {
+        const sx = pointer.anchor ? pointer.anchor[2] : spawns[myTeam].x, sy = pointer.anchor ? pointer.anchor[3] - 6 : spawns[myTeam].y;
+        let simX = sx, simY = sy, svx = pointer.mvx, svy = pointer.mvy;
+        for (let s = 0; s < 32; s++) {
+          svy += 0.19; svx += wind * 0.068; simX += svx; simY += svy;
+          if (s % 2 === 0) { ctx.fillStyle = `rgba(254,240,138,${1 - s / 34})`; ctx.beginPath(); ctx.arc(simX, simY, 2.2, 0, Math.PI * 2); ctx.fill(); }
+        }
+      }
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--;
+      ctx.globalAlpha = Math.max(0, p.life / 26); ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    ctx.globalAlpha = 1; ctx.textAlign = 'center';
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i]; pop.y -= 0.4; pop.life--;
+      ctx.font = 'bold 9.5px sans-serif'; ctx.strokeStyle = 'rgba(12,18,32,0.9)'; ctx.lineWidth = 3;
+      ctx.strokeText(pop.text, pop.x, pop.y); ctx.fillStyle = pop.color; ctx.fillText(pop.text, pop.x, pop.y);
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+    ctx.restore();
+    requestAnimationFrame(draw);
+  }
+
+  // UI Handlers
+  document.getElementById('openMapsBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); renderMapGrid(); mapModal.classList.remove('is-hidden'); };
+  document.getElementById('closeMapModalBtn').onclick = () => { AudioFX.click(); mapModal.classList.add('is-hidden'); };
+  document.getElementById('openPaywallBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); showPaywall(); };
+  document.getElementById('closePaywallBtn').onclick = () => { AudioFX.click(); paywallModal.classList.add('is-hidden'); };
+  document.getElementById('buyProBtn').onclick = () => {
+    isPro = true; localStorage.setItem('burrowPro', '1');
+    AudioFX.unlockPro(); updateProUI();
+    paywallModal.classList.add('is-hidden');
+    popups.push({ x: W / 2, y: 90, text: '👑 PRO UNLOCKED! 22 MAPS READY', color: '#fde047', life: 80 });
+  };
+  document.getElementById('restoreProBtn').onclick = () => {
+    AudioFX.click();
+    if (localStorage.getItem('burrowPro') === '1') { isPro = true; updateProUI(); paywallModal.classList.add('is-hidden'); }
+    else document.getElementById('paywallReason').textContent = 'No prior purchase found on this browser (tap Unlock Pro Pack to test).';
+  };
+  document.getElementById('nextSongBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic(inMatch ? 'normal' : 'lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
+  document.getElementById('cycleTrackLobbyBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic('lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
+  document.getElementById('quickBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'quick_match', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('createRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('joinRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
+  document.getElementById('soloBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'solo_ai', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('rematchBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'rematch' }); document.getElementById('rematchStatus').textContent = 'Play Again requested — waiting for opponent...'; };
+  document.getElementById('backLobbyBtn').onclick = () => { AudioFX.click(); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); };
+  document.getElementById('lobbyBtn').onclick = () => { AudioFX.click(); lobbyOverlay.classList.toggle('is-hidden'); };
+  document.getElementById('copyInviteBtn').onclick = async () => {
+    AudioFX.click();
+    const url = `${location.origin}${location.pathname}?join=${currentInviteCode}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Burrow Brawl 1v1', text: `Join my Burrow Brawl match! Code: ${currentInviteCode}`, url });
+      else if (navigator.clipboard) await navigator.clipboard.writeText(url);
+      document.getElementById('copyInviteBtn').textContent = '✅ Invite Link Copied!';
+      setTimeout(() => { document.getElementById('copyInviteBtn').textContent = '📋 Copy / Share Invite Link'; }, 2000);
+    } catch (_) { document.getElementById('copyInviteBtn').textContent = `Code: ${currentInviteCode}`; }
+  };
+  document.getElementById('musicBtn').onclick = () => {
+    const m = AudioFX.toggleMusic();
+    document.getElementById('musicBtn').style.opacity = m ? '0.45' : '1';
+    document.getElementById('musicBtn').style.color = m ? '#94a3b8' : '#5eead4';
+  };
+  document.getElementById('sfxBtn').onclick = () => { document.getElementById('sfxBtn').textContent = AudioFX.toggleSfx() ? '🔇' : '🔊'; };
+  document.getElementById('fsBtn').onclick = () => {
+    if (!document.fullscreenElement) appShell.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  };
+
+  // Boot: load 22-map JSON then connect
+  fetch('./maps.json').then(r => r.json()).then((data) => {
+    MAP_DATA = data;
+    buildMapById(0);
+    updateProUI();
+    updateTrackLabel(false);
+    fitLayout();
+    connectWS();
+    requestAnimationFrame(draw);
+  });
+</script>
+</body>
+</html>

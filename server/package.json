@@ -1,0 +1,12 @@
+{
+  "name": "burrow-brawl-server",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Authoritative 2-player WebSocket server for Burrow Brawl (Android, iOS, and HTML5).",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
