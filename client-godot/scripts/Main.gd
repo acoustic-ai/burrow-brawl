@@ -1,6 +1,6 @@
 extends Control
 
-## Burrow Brawl — Godot 4 Portrait Mobile Controller (Android & iOS)
+## Burrow Brawl — Godot 4 Full-Screen Landscape Mobile Controller (Android & iOS)
 ## Global 1v1 Quick Match, Invite Friend Room Codes, Play Again Rematch, 22 Maps (16 Pro), & AdMob/IAP hooks.
 
 const TOOL_LABELS := {
@@ -22,7 +22,7 @@ var my_tools: Array = []
 var dragging: bool = false
 var anchor_critter_id: int = -1
 var anchor_pos := Vector2.ZERO
-var drag_angle: float = PI * 0.5
+var drag_angle: float = 0.0
 var mortar_vel := Vector2.ZERO
 
 var score_label: Label
@@ -64,7 +64,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var top_bar := HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_top = 8; top_bar.offset_left = 8; top_bar.offset_right = -8; top_bar.offset_bottom = 38
+	top_bar.offset_top = 4; top_bar.offset_left = 10; top_bar.offset_right = -10; top_bar.offset_bottom = 30
 	add_child(top_bar)
 
 	score_label = Label.new()
@@ -78,13 +78,13 @@ func _build_ui() -> void:
 
 	var dock := HBoxContainer.new()
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	dock.offset_top = -74; dock.offset_bottom = -8; dock.offset_left = 6; dock.offset_right = -6
+	dock.offset_top = -42; dock.offset_bottom = -6; dock.offset_left = 36; dock.offset_right = -36
 	add_child(dock)
 
 	for i in range(5):
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.text = "TOOL %d\nx5" % (i + 1)
+		b.text = "TOOL %d x5" % (i + 1)
 		var slot_idx := i
 		b.pressed.connect(func(): selected_slot = slot_idx; _refresh_dock())
 		dock.add_child(b)
@@ -92,8 +92,8 @@ func _build_ui() -> void:
 
 	lobby_panel = PanelContainer.new()
 	lobby_panel.set_anchors_preset(Control.PRESET_CENTER)
-	lobby_panel.offset_left = -155; lobby_panel.offset_right = 155
-	lobby_panel.offset_top = -215; lobby_panel.offset_bottom = 215
+	lobby_panel.offset_left = -200; lobby_panel.offset_right = 200
+	lobby_panel.offset_top = -148; lobby_panel.offset_bottom = 148
 	add_child(lobby_panel)
 
 	var vbox := VBoxContainer.new()

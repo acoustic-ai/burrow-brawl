@@ -8,70 +8,81 @@
   <title>Burrow Brawl — Global 1v1 Landscape</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
-    html, body { margin: 0; padding: 0; width: 100%; background: #080d18; color: #f8fafc; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    #appShell { position: relative; width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; background: #080d18; overflow: visible; }
-    #appShell:fullscreen, #appShell:-webkit-full-screen { max-width: 100%; width: 100%; height: 100%; justify-content: center; background: #04070e; }
-    .top-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: max(6px, env(safe-area-inset-top)) 10px 6px 10px; background: rgba(15,23,42,0.95); border-bottom: 1px solid rgba(148,163,184,0.22); z-index: 20; flex-shrink: 0; }
-    #stage { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #070c17; }
-    #gameCanvas { display: block; width: 100%; height: auto; max-width: 100%; aspect-ratio: 640 / 320; touch-action: none; cursor: crosshair; }
-    .glass { background: rgba(15,23,42,0.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(148,163,184,0.26); }
-    .glass-strong { background: rgba(12,19,34,0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(148,163,184,0.3); }
-    .float-controls { position: absolute; top: 6px; left: 8px; right: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; z-index: 20; }
+    html, body { margin: 0; padding: 0; width: 100%; background: #060b16; color: #f8fafc; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    #appShell { position: relative; width: 100%; margin: 0 auto; display: flex; flex-direction: column; background: #060b16; overflow: hidden; }
+    #appShell:fullscreen, #appShell:-webkit-full-screen { width: 100%; height: 100%; background: #04070e; }
+    #stage { position: relative; width: 100%; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #gameCanvas { display: block; width: 100%; height: auto; aspect-ratio: 640 / 320; touch-action: none; cursor: crosshair; }
+    .glass { background: rgba(10,16,30,0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(148,163,184,0.28); }
+    .glass-strong { background: rgba(10,16,30,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(148,163,184,0.34); }
+    .top-bar { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; pointer-events: none; z-index: 22; }
+    .score-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+    .center-pill { display: inline-flex; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 12px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+    .float-controls { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 36px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; z-index: 20; }
     .btn-row { display: flex; align-items: center; gap: 4px; pointer-events: auto; flex-wrap: wrap; }
-    .hud-btn { border-radius: 8px; padding: 4px 8px; font-size: 11px; line-height: 1.15; font-weight: 700; color: #f1f5f9; cursor: pointer; white-space: nowrap; }
-    .dock-wrap { position: sticky; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px max(8px, env(safe-area-inset-bottom)) 10px; background: rgba(15,23,42,0.97); border-top: 1px solid rgba(148,163,184,0.25); z-index: 25; flex-shrink: 0; }
-    #toolDock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex: 1; max-width: 600px; }
-    .tool-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.34); background: rgba(15,23,42,0.78); padding: 6px 8px; cursor: pointer; color: #f8fafc; min-width: 0; }
-    .tool-active { border-color: #2dd4bf !important; background: rgba(20,184,166,0.26) !important; box-shadow: 0 0 0 2px rgba(45,212,191,0.55); }
-    .tool-secret { border-color: rgba(251,191,36,0.55); background: linear-gradient(180deg, rgba(251,191,36,0.16), rgba(15,23,42,0.75)); }
-    .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; z-index: 30; overflow-y: auto; }
+    .hud-btn { border-radius: 9px; padding: 4px 8px; font-size: 11px; line-height: 1.15; font-weight: 700; color: #f1f5f9; cursor: pointer; white-space: nowrap; }
+    .dock-wrap { position: absolute; bottom: max(6px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(620px, calc(100% - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right)))); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 25; }
+    #toolHint { font-size: 10px; font-weight: 600; color: #e2e8f0; padding: 2px 10px; border-radius: 999px; background: rgba(10,16,30,0.72); border: 1px solid rgba(148,163,184,0.24); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    #toolDock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; width: 100%; padding: 5px; border-radius: 16px; pointer-events: auto; background: rgba(8,13,24,0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(148,163,184,0.32); box-shadow: 0 8px 26px rgba(0,0,0,0.5); }
+    .tool-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 11px; border: 1px solid rgba(148,163,184,0.34); background: rgba(15,23,42,0.76); padding: 6px 6px; cursor: pointer; color: #f8fafc; min-width: 0; }
+    .tool-active { border-color: #2dd4bf !important; background: rgba(20,184,166,0.34) !important; box-shadow: 0 0 0 2px rgba(45,212,191,0.6); }
+    .tool-secret { border-color: rgba(251,191,36,0.6); background: linear-gradient(180deg, rgba(251,191,36,0.22), rgba(15,23,42,0.78)); }
+    .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; z-index: 32; overflow-y: auto; }
     .overlay > div { max-height: 94%; overflow-y: auto; }
     .is-hidden { display: none !important; }
     input.code-input { background: rgba(15,23,42,0.9); border: 1px solid rgba(148,163,184,0.4); border-radius: 10px; color: #fff; padding: 7px 8px; font-family: ui-monospace,monospace; font-size: 13px; font-weight: 800; text-transform: uppercase; text-align: center; letter-spacing: 0.16em; width: 92px; outline: none; }
     .primary-btn { width: 100%; padding: 9px; border: none; border-radius: 12px; font-weight: 900; font-size: 12.5px; cursor: pointer; background: linear-gradient(135deg,#14b8a6,#2dd4bf); color: #042f2e; }
-    .pro-btn { width: 100%; padding: 9px; border: none; border-radius: 12px; font-weight: 900; font-size: 12px; cursor: pointer; background: linear-gradient(135deg,#f59e0b,#fde047); color: #1e1b0b; }
-    .sec-btn { padding: 7px 10px; border: 1px solid rgba(148,163,184,0.4); border-radius: 10px; font-weight: 700; font-size: 11.5px; cursor: pointer; background: rgba(30,41,59,0.85); color: #f8fafc; }
+    .pro-btn { width: 100%; padding: 8px; border: none; border-radius: 12px; font-weight: 900; font-size: 11.5px; cursor: pointer; background: linear-gradient(135deg,#f59e0b,#fde047); color: #1e1b0b; }
+    .sec-btn { padding: 7px 10px; border: 1px solid rgba(148,163,184,0.4); border-radius: 10px; font-weight: 700; font-size: 11px; cursor: pointer; background: rgba(30,41,59,0.85); color: #f8fafc; }
     .map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 6px; max-height: 200px; overflow-y: auto; padding-right: 4px; text-align: left; }
-    #toolHint { font-size: 11px; color: #cbd5e1; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
-    @media (max-width: 720px), (max-height: 500px) {
+    @media (max-width: 720px), (max-height: 480px) {
       #toolHint { display: none; }
-      #toolDock { max-width: 100%; }
-      .top-bar { padding: max(3px, env(safe-area-inset-top)) 8px 3px 8px; gap: 6px; }
-      .dock-wrap { padding: 4px 8px max(5px, env(safe-area-inset-bottom)) 8px; }
-      .tool-btn { padding: 4px 6px; gap: 4px; border-radius: 10px; }
+      .score-pill { padding: 3px 8px; border-radius: 10px; }
+      .center-pill { padding: 3px 9px; gap: 7px; border-radius: 10px; }
+      .float-controls { top: calc(max(5px, env(safe-area-inset-top)) + 32px); }
       .hud-btn { padding: 3px 6px; font-size: 10px; }
+      #toolDock { padding: 4px; gap: 4px; border-radius: 14px; }
+      .tool-btn { padding: 4px 4px; gap: 3px; border-radius: 9px; }
     }
-    @media (max-width: 560px) { .tool-btn { flex-direction: column; gap: 1px; padding: 4px 2px; } }
+    @media (max-width: 540px) { .tool-btn { flex-direction: column; gap: 1px; padding: 4px 2px; } }
+    @keyframes peekLeft { 0%, 100% { transform: translateY(10px) rotate(-4deg); } 35%, 65% { transform: translateY(-2px) rotate(4deg); } }
+    @keyframes peekRight { 0%, 100% { transform: translateY(-2px) rotate(4deg); } 45%, 75% { transform: translateY(10px) rotate(-4deg); } }
+    .mascot-left { animation: peekLeft 2.4s ease-in-out infinite; transform-origin: 48px 36px; }
+    .mascot-right { animation: peekRight 2.4s ease-in-out infinite; transform-origin: 172px 36px; }
   </style>
 </head>
 <body>
 <div id="appShell">
-  <div class="top-bar">
-    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-      <span style="width:10px;height:10px;border-radius:999px;background:#2dd4bf;flex-shrink:0;"></span>
-      <div style="line-height:1.15;">
-        <div id="t0Label" style="font-size:11px;font-weight:800;color:#5eead4;">MOSSKINS</div>
-        <div style="font-family:ui-monospace,monospace;font-size:12px;font-weight:800;">Goal <span id="p0Score">0</span>/100 <span style="color:#94a3b8;font-size:10px;margin-left:5px;"><span id="p0Alive">0</span> on · <span id="p0Queue">100</span></span></div>
-      </div>
-    </div>
-    <div style="display:flex;align-items:center;gap:12px;border-left:1px solid rgba(148,163,184,0.22);border-right:1px solid rgba(148,163,184,0.22);padding:0 14px;">
-      <div id="timerDisplay" style="font-family:ui-monospace,monospace;font-weight:900;font-size:15px;">03:00</div>
-      <div style="display:flex;flex-direction:column;align-items:center;">
-        <div style="display:flex;gap:4px;font-size:10px;font-family:ui-monospace,monospace;"><span style="color:#bae6fd;">WIND</span><span id="windText" style="font-weight:800;color:#7dd3fc;">CALM</span></div>
-        <div style="width:74px;height:4px;border-radius:999px;background:#0f172a;overflow:hidden;position:relative;margin-top:2px;"><div id="windBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#38bdf8,#a5f3fc);left:50%;width:0%;"></div></div>
-      </div>
-    </div>
-    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;text-align:right;">
-      <div style="line-height:1.15;">
-        <div id="t1Label" style="font-size:11px;font-weight:800;color:#fdba74;">EMBERS</div>
-        <div style="font-family:ui-monospace,monospace;font-size:12px;font-weight:800;"><span style="color:#94a3b8;font-size:10px;margin-right:5px;"><span id="p1Queue">100</span> · <span id="p1Alive">0</span> on</span> Goal <span id="p1Score">0</span>/100</div>
-      </div>
-      <span style="width:10px;height:10px;border-radius:999px;background:#fb923c;flex-shrink:0;"></span>
-    </div>
-  </div>
-
   <div id="stage">
     <canvas id="gameCanvas" width="1280" height="640"></canvas>
+
+    <div class="top-bar">
+      <div style="display:flex;justify-content:flex-start;min-width:0;">
+        <div class="glass score-pill">
+          <span style="width:9px;height:9px;border-radius:999px;background:#2dd4bf;box-shadow:0 0 8px #2dd4bf;flex-shrink:0;"></span>
+          <div style="line-height:1.1;">
+            <div id="t0Label" style="font-size:10px;font-weight:900;color:#5eead4;">MOSSKINS</div>
+            <div style="font-family:ui-monospace,monospace;font-size:11.5px;font-weight:800;white-space:nowrap;"><span id="p0Score">0</span>/100 <span style="color:#94a3b8;font-size:9.5px;margin-left:4px;"><span id="p0Alive">0</span> on · <span id="p0Queue">100</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="glass center-pill">
+        <div id="timerDisplay" style="font-family:ui-monospace,monospace;font-weight:900;font-size:14.5px;">03:00</div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+          <div style="display:flex;gap:4px;font-size:9.5px;font-family:ui-monospace,monospace;"><span style="color:#bae6fd;">WIND</span><span id="windText" style="font-weight:800;color:#7dd3fc;">CALM</span></div>
+          <div style="width:66px;height:4px;border-radius:999px;background:#0f172a;overflow:hidden;position:relative;margin-top:1px;"><div id="windBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#38bdf8,#a5f3fc);left:50%;width:0%;"></div></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;min-width:0;">
+        <div class="glass score-pill" style="text-align:right;">
+          <div style="line-height:1.1;">
+            <div id="t1Label" style="font-size:10px;font-weight:900;color:#fdba74;">EMBERS</div>
+            <div style="font-family:ui-monospace,monospace;font-size:11.5px;font-weight:800;white-space:nowrap;"><span style="color:#94a3b8;font-size:9.5px;margin-right:4px;"><span id="p1Queue">100</span> · <span id="p1Alive">0</span> on</span> <span id="p1Score">0</span>/100</div>
+          </div>
+          <span style="width:9px;height:9px;border-radius:999px;background:#fb923c;box-shadow:0 0 8px #fb923c;flex-shrink:0;"></span>
+        </div>
+      </div>
+    </div>
 
     <div class="float-controls">
       <div class="btn-row">
@@ -85,12 +96,30 @@
       <div id="enemySecrets" class="btn-row"></div>
     </div>
 
-    <!-- Lobby Overlay -->
-    <div id="lobbyOverlay" class="overlay" style="background:rgba(8,13,24,0.68);backdrop-filter:blur(2px);">
-      <div class="glass-strong" style="border-radius:20px;padding:16px 18px;width:100%;max-width:480px;text-align:center;">
-        <div style="font-size:21px;font-weight:900;color:#fff;">Burrow Brawl <span style="font-size:10px;color:#5eead4;letter-spacing:0.14em;">GLOBAL 1V1 LANDSCAPE</span></div>
-        <div style="display:flex;gap:6px;margin:8px 0;">
-          <button id="openMapsBtn" class="sec-btn" style="flex:1.3;border-color:#2dd4bf;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🗺 <span id="selectedMapLabel">Twin Ridge Valley</span> (22 Maps)</button>
+    <!-- Animated Burrows Lobby Overlay -->
+    <div id="lobbyOverlay" class="overlay" style="background:radial-gradient(circle at 50% 48%, rgba(6,11,22,0.28), rgba(6,11,22,0.7));">
+      <div class="glass-strong" style="border-radius:22px;padding:12px 16px 14px 16px;width:100%;max-width:450px;text-align:center;border-color:rgba(45,212,191,0.45);">
+        <div style="display:flex;justify-content:center;margin-bottom:2px;">
+          <svg viewBox="0 0 220 46" width="200" height="40" style="overflow:visible;">
+            <defs>
+              <linearGradient id="mG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a16236"/><stop offset="100%" stop-color="#5c361c"/></linearGradient>
+              <clipPath id="hL"><rect x="18" y="0" width="60" height="36"/></clipPath>
+              <clipPath id="hR"><rect x="142" y="0" width="60" height="36"/></clipPath>
+            </defs>
+            <path d="M 60 20 Q 110 -8 160 20" fill="none" stroke="#fde047" stroke-width="1.8" stroke-dasharray="4 4" opacity="0.75"/>
+            <ellipse cx="48" cy="37" rx="22" ry="7" fill="#0f172a"/>
+            <g clip-path="url(#hL)"><g class="mascot-left"><circle cx="48" cy="25" r="10" fill="#14b8a6" stroke="#0f766e" stroke-width="1.5"/><circle cx="51" cy="13" r="3.8" fill="#86efac"/><circle cx="52" cy="23.5" r="2" fill="#0f172a"/></g></g>
+            <path d="M 20 42 Q 48 29 76 42 Z" fill="url(#mG)"/><path d="M 24 39 Q 48 30 72 39" fill="none" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round"/>
+            <rect x="94" y="22" width="32" height="16" rx="8" fill="rgba(15,23,42,0.92)" stroke="#38bdf8" stroke-width="1.2"/>
+            <text x="110" y="33.5" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="900" font-family="sans-serif">1v1</text>
+            <ellipse cx="172" cy="37" rx="22" ry="7" fill="#0f172a"/>
+            <g clip-path="url(#hR)"><g class="mascot-right"><circle cx="172" cy="25" r="10" fill="#f97316" stroke="#c2410c" stroke-width="1.5"/><path d="M 169 14 Q 172 8 175 14 Z" fill="#fde047"/><circle cx="168" cy="23.5" r="2" fill="#0f172a"/></g></g>
+            <path d="M 144 42 Q 172 29 200 42 Z" fill="url(#mG)"/><path d="M 148 39 Q 172 30 196 39" fill="none" stroke="#fb923c" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div style="font-size:21px;font-weight:900;background:linear-gradient(90deg,#5eead4,#fff,#fdba74);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">BURROW BRAWL</div>
+        <div style="display:flex;gap:6px;margin:6px 0;">
+          <button id="openMapsBtn" class="sec-btn" style="flex:1.3;border-color:#2dd4bf;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🗺 <span id="selectedMapLabel">Twin Ridge Valley</span> (22)</button>
           <button id="cycleTrackLobbyBtn" class="sec-btn" style="flex:1;color:#fde047;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 <span id="trackNameLabel">Neon Burrow</span></button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
@@ -102,12 +131,12 @@
           <input id="codeInput" class="code-input" maxlength="4" placeholder="CODE" />
           <button id="joinRoomBtn" class="sec-btn" style="color:#5eead4;">Join</button>
         </div>
-        <div id="inviteBox" class="is-hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:12px;padding:8px 10px;margin-bottom:6px;background:rgba(15,23,42,0.88);border:1px solid rgba(45,212,191,0.45);">
-          <span style="font-family:ui-monospace,monospace;font-size:16px;font-weight:900;letter-spacing:0.2em;color:#fde047;">CODE: <span id="inviteCodeBig">----</span></span>
+        <div id="inviteBox" class="is-hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:12px;padding:7px 10px;margin-bottom:6px;background:rgba(15,23,42,0.88);border:1px solid rgba(45,212,191,0.45);">
+          <span style="font-family:ui-monospace,monospace;font-size:15px;font-weight:900;letter-spacing:0.2em;color:#fde047;">CODE: <span id="inviteCodeBig">----</span></span>
           <button id="copyInviteBtn" class="sec-btn" style="color:#5eead4;border-color:rgba(45,212,191,0.5);">📋 Copy / Share Link</button>
         </div>
-        <button id="openPaywallBtn" class="pro-btn" style="margin-bottom:6px;">⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)</button>
-        <div id="lobbyStatus" style="font-size:11px;color:#94a3b8;min-height:15px;">Connecting to server...</div>
+        <button id="openPaywallBtn" class="pro-btn" style="margin-bottom:5px;">⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)</button>
+        <div id="lobbyStatus" style="font-size:10.5px;color:#94a3b8;min-height:14px;">Connecting to server...</div>
       </div>
     </div>
 
@@ -124,7 +153,7 @@
 
     <!-- Pro Paywall Modal -->
     <div id="paywallModal" class="overlay is-hidden" style="background:rgba(8,13,24,0.88);backdrop-filter:blur(6px);z-index:40;">
-      <div class="glass-strong" style="border-radius:22px;padding:18px 22px;width:100%;max-width:400px;text-align:center;border-color:rgba(251,191,36,0.55);">
+      <div class="glass-strong" style="border-radius:22px;padding:16px 20px;width:100%;max-width:390px;text-align:center;border-color:rgba(251,191,36,0.55);">
         <div style="font-size:20px;font-weight:900;color:#fde047;">👑 Burrow Brawl PRO</div>
         <div id="paywallReason" style="font-size:11.5px;color:#cbd5e1;margin:5px 0 10px 0;">One-time upgrade — zero pay-to-win!</div>
         <div style="text-align:left;font-size:11.5px;background:rgba(15,23,42,0.78);border-radius:12px;padding:8px 12px;margin-bottom:12px;line-height:1.65;">
@@ -141,7 +170,7 @@
 
     <!-- End Overlay -->
     <div id="endOverlay" class="overlay is-hidden" style="background:rgba(8,13,24,0.78);backdrop-filter:blur(4px);">
-      <div class="glass-strong" style="border-radius:22px;padding:18px 22px;width:100%;max-width:380px;text-align:center;">
+      <div class="glass-strong" style="border-radius:22px;padding:16px 20px;width:100%;max-width:380px;text-align:center;">
         <div id="endTitle" style="font-size:26px;font-weight:900;">Victory!</div>
         <div id="endScore" style="font-family:ui-monospace,monospace;font-size:18px;font-weight:900;margin-top:2px;"></div>
         <div id="endReason" style="font-size:11.5px;color:#cbd5e1;margin:4px 0 8px 0;"></div>
@@ -154,11 +183,11 @@
         </div>
       </div>
     </div>
-  </div>
 
-  <div id="dockBar" class="dock-wrap">
-    <div id="toolDock"></div>
-    <div id="toolHint">Connect to play 1v1 across 22 landscape arenas!</div>
+    <div id="dockBar" class="dock-wrap">
+      <div id="toolHint">Connect to play 1v1 across 22 landscape arenas!</div>
+      <div id="toolDock"></div>
+    </div>
   </div>
 </div>
 
@@ -361,7 +390,13 @@
 
   function findMyNearest(x, y, maxD = 34) { let best = null, bd2 = maxD * maxD; for (const c of critters) { if (c[1] !== myTeam) continue; const dx = c[2] - x, dy = (c[3] - 5) - y, d2 = dx * dx + dy * dy; if (d2 < bd2) { bd2 = d2; best = c; } } return best; }
   function findMyFront() { let best = null; for (const c of critters) if (c[1] === myTeam && (!best || (myTeam === 0 ? c[2] > best[2] : c[2] < best[2]))) best = c; return best; }
-  function getPos(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }; }
+  let viewW = W, viewH = H, viewScale = 1, viewOx = 0, viewOy = 0, viewDpr = 2;
+  function getPos(ev) {
+    const r = canvas.getBoundingClientRect();
+    const sx = ((ev.clientX - r.left) / r.width) * viewW;
+    const sy = ((ev.clientY - r.top) / r.height) * viewH;
+    return { x: (sx - viewOx) / viewScale, y: (sy - viewOy) / viewScale };
+  }
   function calcMortar() { const c = pointer.anchor, sx = c ? c[2] : spawns[myTeam].x, sy = c ? c[3] - 6 : spawns[myTeam].y, dx = pointer.x - sx, dy = pointer.y - sy, d = Math.hypot(dx, dy) || 1, p = Math.max(2.4, Math.min(11.2, d * 0.048)); pointer.mvx = (dx / d) * p; pointer.mvy = (dy / d) * p; }
 
   canvas.addEventListener('pointermove', (ev) => { const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.inside = true; const s = myTools[selectedSlot]; if (pointer.down && s) { if (s.id === 'dig' && pointer.anchor) { const dx = p.x - pointer.anchor[2], dy = p.y - (pointer.anchor[3] - 4); if (Math.hypot(dx, dy) > 4) pointer.digAngle = Math.atan2(dy, dx); } else if (s.id === 'mortar') calcMortar(); } });
@@ -380,13 +415,46 @@
     pointer.down = false; pointer.anchor = null;
   });
 
+  function drawLobbyBurrows() {
+    if (inMatch) return;
+    const t = animTime;
+    const drawMini = (x, y, team, dir, chute = false) => {
+      ctx.save();
+      if (chute) { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 7, y - 15); ctx.lineTo(x, y - 5); ctx.moveTo(x + 7, y - 15); ctx.lineTo(x, y - 5); ctx.stroke(); ctx.fillStyle = team === 0 ? '#4ade80' : '#fb7185'; ctx.beginPath(); ctx.arc(x, y - 15, 8, Math.PI, 0); ctx.fill(); }
+      ctx.fillStyle = team === 0 ? '#14b8a6' : '#f97316'; ctx.beginPath(); ctx.arc(x, y - 5, 5, 0, 6.28); ctx.fill();
+      ctx.fillStyle = team === 0 ? '#86efac' : '#fde047'; ctx.beginPath(); ctx.arc(x + dir * 1.4, y - 10.5, 2.2, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + dir * 2, y - 5.4, 1.1, 0, 6.28); ctx.fill();
+      ctx.restore();
+    };
+    const burrows = [
+      { team: 0, pts: [[38, 146], [84, 158], [122, 186], [76, 220]], col: '#2dd4bf' },
+      { team: 1, pts: [[602, 204], [556, 192], [516, 160], [566, 130]], col: '#fb923c' }
+    ];
+    for (let bIdx = 0; bIdx < burrows.length; bIdx++) {
+      const b = burrows[bIdx], prog = (t * 0.24 + bIdx * 0.5) % 1, segs = b.pts.length - 1, f = prog * segs, idx = Math.min(segs - 1, Math.floor(f)), frac = f - idx;
+      const cx = b.pts[idx][0] + (b.pts[idx + 1][0] - b.pts[idx][0]) * frac, cy = b.pts[idx][1] + (b.pts[idx + 1][1] - b.pts[idx][1]) * frac;
+      ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(8,13,24,0.72)'; ctx.lineWidth = 14;
+      ctx.beginPath(); ctx.moveTo(b.pts[0][0], b.pts[0][1]); for (let i = 1; i <= idx; i++) ctx.lineTo(b.pts[i][0], b.pts[i][1]); ctx.lineTo(cx, cy); ctx.stroke();
+      ctx.strokeStyle = b.col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+      drawMini(cx, cy + 4, b.team, (b.pts[idx + 1][0] - b.pts[idx][0]) >= 0 ? 1 : -1, false);
+    }
+    for (let i = 0; i < 2; i++) drawMini((i === 0 ? 82 : 558) + Math.sin(t * 0.55 + i * 2) * 38, 56 + ((t * 16 + i * 95) % 180), i, i === 0 ? 1 : -1, true);
+  }
+
   function draw() {
-    animTime += 0.03; ctx.save(); ctx.scale(DPR, DPR);
+    animTime += 0.03;
+    ctx.save(); ctx.scale(viewDpr, viewDpr);
+    const B = MAP_DATA.biomes[currentMapDef?.biome || 'meadow'] || { sky:['#1d4ed8','#60a5fa','#fef3c7','#1e293b'], hazard:[248,86,26], hazardGlow:'rgba(249,115,22,0.55)' };
+    const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+    grad.addColorStop(0, B.sky[0]); grad.addColorStop(0.36, B.sky[1]); grad.addColorStop(0.64, B.sky[2]); grad.addColorStop(1, B.sky[3]);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, viewW, viewH);
+    const hbY = viewOy + (H - 18) * viewScale;
+    const hazRgb = B.hazard || [248, 86, 26];
+    ctx.fillStyle = `rgb(${hazRgb[0]},${hazRgb[1]},${hazRgb[2]})`;
+    ctx.fillRect(0, hbY + 2 * viewScale, viewW, Math.max(0, viewH - (hbY + 2 * viewScale)));
+
+    ctx.save(); ctx.translate(viewOx, viewOy); ctx.scale(viewScale, viewScale);
     if (shake > 0.2) { ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= 0.84; }
-    const B = MAP_DATA.biomes[currentMapDef?.biome || 'meadow'] || { sky:['#1d4ed8','#60a5fa','#fef3c7','#1e293b'] };
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, B.sky[0]); grad.addColorStop(0.36, B.sky[1]); grad.addColorStop(0.62, B.sky[2]); grad.addColorStop(1, B.sky[3]);
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
     ctx.drawImage(tCan, 0, 0);
     spawns.forEach((sp, tid) => { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = tid === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 2; roundRectPath(ctx, sp.x - 11, sp.y - 16, 22, 22, 5); ctx.fill(); ctx.stroke(); });
     goals.forEach((gl, tid) => { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = tid === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(gl.x, gl.y - 4, 12, Math.PI, 0); ctx.lineTo(gl.x + 12, gl.y + 10); ctx.lineTo(gl.x - 12, gl.y + 10); ctx.closePath(); ctx.fill(); ctx.stroke(); });
@@ -400,6 +468,7 @@
       if (c[8] > 0) { ctx.fillStyle = 'rgba(125,211,252,0.52)'; ctx.fillRect(x - 6, y - 11, 12, 12); }
       if (c[7] > 0) { ctx.fillStyle = c[7] % 10 < 5 ? '#ef4444' : '#facc15'; ctx.beginPath(); ctx.arc(x, y - 15.5, 5.8, 0, 6.28); ctx.fill(); }
     }
+    drawLobbyBurrows();
     for (const p of projectiles) { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = p[0] === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(p[1], p[2], 4.6, 0, 6.28); ctx.fill(); ctx.stroke(); }
     const s = myTools[selectedSlot];
     if (inMatch && pointer.down && s) {
@@ -409,7 +478,7 @@
     for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--; ctx.globalAlpha = Math.max(0, p.life / 26); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, 6.28); ctx.fill(); if (p.life <= 0) particles.splice(i, 1); }
     ctx.globalAlpha = 1; ctx.textAlign = 'center';
     for (let i = popups.length - 1; i >= 0; i--) { const pop = popups[i]; pop.y -= 0.4; pop.life--; ctx.font = 'bold 9.5px sans-serif'; ctx.strokeStyle = 'rgba(8,13,24,0.9)'; ctx.lineWidth = 3; ctx.strokeText(pop.text, pop.x, pop.y); ctx.fillStyle = pop.color; ctx.fillText(pop.text, pop.x, pop.y); if (pop.life <= 0) popups.splice(i, 1); }
-    ctx.restore(); requestAnimationFrame(draw);
+    ctx.restore(); ctx.restore(); requestAnimationFrame(draw);
   }
 
   document.getElementById('openMapsBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); renderMapGrid(); mapModal.classList.remove('is-hidden'); };
@@ -439,19 +508,21 @@
     const vv = window.visualViewport;
     const vw = Math.floor(vv ? Math.min(window.innerWidth || vv.width, vv.width) : (window.innerWidth || 0));
     const vh = Math.floor(vv ? Math.min(window.innerHeight || vv.height, vv.height) : (window.innerHeight || 0));
-    const topEl = document.querySelector('.top-bar'), dockEl = document.querySelector('.dock-wrap');
-    const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-    const maxW = isFs ? vw : Math.min(1100, vw || 1100);
     if (vh >= 220 && vw >= 280) {
-      const topH = topEl ? topEl.offsetHeight : 32;
-      const dockH = dockEl ? dockEl.offsetHeight : 46;
-      const availH = Math.max(140, vh - topH - dockH - 2);
-      const scale = Math.min(maxW / W, availH / H);
-      canvas.style.width = `${Math.max(240, Math.floor(W * scale))}px`;
-      canvas.style.height = `${Math.max(120, Math.floor(H * scale))}px`;
+      appShell.style.height = `${vh}px`;
+      canvas.style.width = `${vw}px`;
+      canvas.style.height = `${vh}px`;
+      viewDpr = Math.min(2, window.devicePixelRatio || 1.5);
+      canvas.width = Math.max(640, Math.round(vw * viewDpr));
+      canvas.height = Math.max(320, Math.round(vh * viewDpr));
+      viewW = vw; viewH = vh;
+      viewScale = Math.min(vw / W, vh / H);
+      viewOx = (vw - W * viewScale) * 0.5;
+      viewOy = (vh - H * viewScale) * 0.5;
     } else {
-      canvas.style.width = '100%';
-      canvas.style.height = 'auto';
+      appShell.style.height = 'auto'; canvas.style.width = '100%'; canvas.style.height = 'auto';
+      viewDpr = 2; canvas.width = W * 2; canvas.height = H * 2;
+      viewW = W; viewH = H; viewScale = 1; viewOx = 0; viewOy = 0;
     }
   }
   window.addEventListener('resize', fitLandscapeLayout);
