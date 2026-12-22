@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "arena": { "width": 360, "height": 560, "tickHz": 30, "snapshotHz": 15 },
+  "version": 2,
+  "arena": { "width": 640, "height": 320, "orientation": "landscape", "tickHz": 30, "snapshotHz": 15 },
   "materials": {
     "0": "EMPTY",
     "1": "DIRT",

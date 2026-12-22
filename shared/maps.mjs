@@ -1,4 +1,5 @@
-// Shared 22-map loader & terrain grid builder for Burrow Brawl
+// Shared 22-map Landscape Loader & Grid Builder (640 x 320)
+// Supports polygons, subterranean tunnel/cave carves, faceted granite boulders, steel decks, & custom hazard pits!
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +8,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'maps.json'), 'utf8'));
 
 export const MAP_DATA = data;
-export const THEMES = data.themes;
+export const BIOMES = data.biomes;
 export const MAPS = data.maps;
+export const MAP_W = data.width;
+export const MAP_H = data.height;
 
 export function buildMapGrid(grid, mapDef, W, H, mats) {
   const { EMPTY, DIRT, ROCK, STEEL, HAZARD } = mats;
@@ -36,10 +39,19 @@ export function buildMapGrid(grid, mapDef, W, H, mats) {
       }
     }
   };
+  const carveCircle = (cx, cy, r) => {
+    const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
+    const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 7, Math.ceil(cy + r));
+    const r2 = r * r;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy <= r2 && grid[y * W + x] === DIRT) grid[y * W + x] = EMPTY;
+    }
+  };
   const fillRock = (cx, cy, r, onlyDirt) => {
     const pad = r + 5;
-    const x0 = Math.max(0, Math.floor(cx - pad)), x1 = Math.min(W - 1, Math.ceil(cx + pad));
-    const y0 = Math.max(0, Math.floor(cy - pad)), y1 = Math.min(H - 1, Math.ceil(cy + pad));
+    const x0 = Math.max(6, Math.floor(cx - pad)), x1 = Math.min(W - 7, Math.ceil(cx + pad));
+    const y0 = Math.max(6, Math.floor(cy - pad)), y1 = Math.min(H - 7, Math.ceil(cy + pad));
     const seed = cx * 0.13 + cy * 0.07;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -54,14 +66,20 @@ export function buildMapGrid(grid, mapDef, W, H, mats) {
     }
   };
 
-  // Frame + Lava pit
+  // Frame
   fillRect(0, 0, W, 6, STEEL);
   fillRect(0, H - 6, W, 6, STEEL);
   fillRect(0, 0, 6, H, STEEL);
   fillRect(W - 6, 0, 6, H, STEEL);
-  fillRect(6, 534, W - 12, 20, HAZARD);
 
-  for (const poly of mapDef.polys) fillPoly(poly, DIRT);
-  for (const [cx, cy, r, onlyDirt] of mapDef.rocks) fillRock(cx, cy, r, onlyDirt);
-  for (const [x, y, w, h] of mapDef.steel) fillRect(x, y, w, h, STEEL);
+  // Dirt land masses
+  for (const poly of (mapDef.polys || [])) fillPoly(poly, DIRT);
+  // Hollow subterranean tunnels / caves / craters!
+  for (const [cx, cy, r] of (mapDef.carves || [])) carveCircle(cx, cy, r);
+  // Granite boulders (bomb-only!)
+  for (const [cx, cy, r, onlyDirt] of (mapDef.rocks || [])) fillRock(cx, cy, r, onlyDirt);
+  // Custom hazard pools (lava, acid, icewater, quicksand, plasma)
+  for (const [x, y, w, h] of (mapDef.hazards || [[6, H - 22, W - 12, 16]])) fillRect(x, y, w, h, HAZARD);
+  // Indestructible steel gate decks & bridges
+  for (const [x, y, w, h] of (mapDef.steel || [])) fillRect(x, y, w, h, STEEL);
 }

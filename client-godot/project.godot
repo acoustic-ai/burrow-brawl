@@ -1,20 +1,20 @@
-; Engine configuration file for Burrow Brawl (Godot 4.3+ Android & iOS Portrait)
+; Engine configuration file for Burrow Brawl (Godot 4.3+ Android & iOS Full-Screen Landscape)
 config_version=5
 
 [application]
 
 config/name="Burrow Brawl"
-config/description="1v1 Real-Time Competitive Cavern Strategy Game"
+config/description="1v1 Real-Time Competitive Cavern Strategy Game (22 Landscape Arenas)"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
 
 [display]
 
-window/size/viewport_width=360
-window/size/viewport_height=640
+window/size/viewport_width=640
+window/size/viewport_height=360
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=1
+window/handheld/orientation=0
 
 [input_devices]
 

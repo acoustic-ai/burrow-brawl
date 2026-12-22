@@ -247,7 +247,7 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		var pos: Vector2 = event.position
-		if pos.y > 560.0 or pos.y < 42.0: return
+		if pos.y > 320.0 or pos.y < 30.0: return
 		if event.pressed:
 			if tid == "dig":
 				var c := _find_nearest_critter(pos, 34.0)

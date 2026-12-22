@@ -1,23 +1,23 @@
-// Canonical Authoritative Simulation Core for Burrow Brawl (Portrait 360 x 560)
+// Canonical Authoritative Simulation Core for Burrow Brawl (Landscape 640 x 320)
 // Shared by Node.js authoritative server and verifiable offline.
 
-import { MAPS, buildMapGrid } from './maps.mjs';
-export { MAPS };
+import { MAPS, BIOMES, buildMapGrid } from './maps.mjs';
+export { MAPS, BIOMES };
 
-export const W = 360;
-export const H = 560;
+export const W = 640;
+export const H = 320;
 export const TOTAL_CRITTERS = 100;
 export const MATCH_SECONDS = 180;
 export const TICK_HZ = 30;
-export const SPAWN_INTERVAL_TICKS = 34;
-export const LETHAL_FALL = 70;
+export const SPAWN_INTERVAL_TICKS = 32;
+export const LETHAL_FALL = 64;
 
 export const EMPTY = 0;
 export const DIRT = 1;
 export const ROCK = 2;   // Hard underground granite — blocks diggers, requires explosives!
 export const STEEL = 3;  // Indestructible borders & gate decks
 export const STAIRS = 4; // Player-built ramps
-export const HAZARD = 5; // Bottom lava
+export const HAZARD = 5; // Biome hazard (lava / acid / icewater / quicksand / plasma)
 
 export const STATE_CODES = { walk: 0, fall: 1, dig: 2, build: 3, block: 4 };
 export const SECRET_POOL = ['mine', 'freeze', 'spring', 'blocker', 'parachute'];
@@ -33,7 +33,6 @@ export function isSolid(m) {
 }
 
 function dealSecrets() {
-  // Always deal 2 distinct random secret tools per player (including Mortar in the pool, weighted to appear often)
   const pool = ['mortar', ...SECRET_POOL];
   const first = Math.random() < 0.72 ? 'mortar' : pool[Math.floor(Math.random() * pool.length)];
   const rest = pool.filter(t => t !== first);
@@ -45,7 +44,8 @@ export class BurrowSim {
   constructor(mapId = 0, options = {}) {
     this.mapId = ((mapId | 0) % MAPS.length + MAPS.length) % MAPS.length;
     this.map = MAPS[this.mapId];
-    this.aiTeam = options.aiTeam ?? -1; // -1 for PvP, 1 for Solo vs AI
+    this.biome = BIOMES[this.map.biome] || BIOMES.meadow;
+    this.aiTeam = options.aiTeam ?? -1;
     this.grid = new Uint8Array(W * H);
     buildMapGrid(this.grid, this.map, W, H, { EMPTY, DIRT, ROCK, STEEL, HAZARD });
 
@@ -56,7 +56,7 @@ export class BurrowSim {
     this.endReason = '';
     this.nextCritterId = 1;
 
-    this.wind = (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.45);
+    this.wind = (Math.random() > 0.5 ? 1 : -1) * (0.32 + Math.random() * 0.42) * this.biome.windMult;
     this.targetWind = this.wind;
     this.nextWindChangeTick = 420 + Math.floor(Math.random() * 240);
 
@@ -154,11 +154,11 @@ export class BurrowSim {
     return this.critters.find(c => c.id === id && c.team === teamId && c.state !== 'dead' && c.state !== 'exited') || null;
   }
 
-  findLowestCritter(teamId) {
+  findFrontmostCritter(teamId) {
     let best = null;
     for (const c of this.critters) {
       if (c.team !== teamId || c.state === 'dead' || c.state === 'exited') continue;
-      if (!best || c.y > best.y) best = c;
+      if (!best || (teamId === 0 ? c.x > best.x : c.x < best.x)) best = c;
     }
     return best;
   }
@@ -251,7 +251,7 @@ export class BurrowSim {
     }
 
     if (tid === 'mortar') {
-      const shooter = this.findCritterById(cmd.critterId, teamId) || this.findLowestCritter(teamId);
+      const shooter = this.findCritterById(cmd.critterId, teamId) || this.findFrontmostCritter(teamId);
       const sx = shooter ? shooter.x : this.map.spawns[teamId].x;
       const sy = shooter ? shooter.y : this.map.spawns[teamId].y;
       const vx = Math.max(-10.5, Math.min(10.5, Number(cmd.vx) || 0));
@@ -332,66 +332,72 @@ export class BurrowSim {
     const enemyCritters = this.critters.filter(c => c.team !== this.aiTeam && c.state !== 'dead' && c.state !== 'exited');
     if (myCritters.length < 2) { ai.aiCooldown = 45; return; }
 
-    // 1. Bomb granite rock
-    if (ai.tools[2].count > 0 && Math.random() < 0.55) {
+    // 1. Bomb underground granite rock blocking horizontal/downward path
+    if (ai.tools[2].count > 0 && Math.random() < 0.58) {
       for (const c of myCritters) {
         if (c.state === 'walk' && c.bombTimer === 0 && (this.getMat(c.x + c.dir * 8, c.y - 5) === ROCK || this.getMat(c.x, c.y + 8) === ROCK)) {
           this.applyTool(this.aiTeam, { slot: 2, critterId: c.id });
-          ai.aiCooldown = 210; return;
-        }
-      }
-    }
-    // 2. Dig through dirt
-    if (ai.tools[0].count > 0 && Math.random() < 0.58) {
-      const c = myCritters.find(u => u.state === 'walk' && u.y < 430);
-      if (c) {
-        const below = this.getMat(c.x, c.y + 6);
-        const angle = below === DIRT ? Math.PI * 0.5 + (Math.random() - 0.5) * 0.4 : (c.dir > 0 ? 0.25 : Math.PI - 0.25);
-        this.applyTool(this.aiTeam, { slot: 0, critterId: c.id, angle });
-        ai.aiCooldown = 185; return;
-      }
-    }
-    // 3. Build stairs near lower edges
-    if (ai.tools[1].count > 0 && Math.random() < 0.55) {
-      for (const c of myCritters) {
-        if (c.state === 'walk' && c.y > 410 && !isSolid(this.getMat(c.x + c.dir * 10, c.y + 4))) {
-          this.applyTool(this.aiTeam, { slot: 1, critterId: c.id });
           ai.aiCooldown = 190; return;
         }
+      }
+    }
+    // 2. Build stairs across gaps / ledges in landscape arena
+    if (ai.tools[1].count > 0 && Math.random() < 0.55) {
+      for (const c of myCritters) {
+        if (c.state === 'walk' && !isSolid(this.getMat(c.x + c.dir * 10, c.y + 4))) {
+          this.applyTool(this.aiTeam, { slot: 1, critterId: c.id });
+          ai.aiCooldown = 175; return;
+        }
+      }
+    }
+    // 3. Dig forward or diagonally through dirt walls/floors
+    if (ai.tools[0].count > 0 && Math.random() < 0.58) {
+      const c = myCritters.find(u => u.state === 'walk' && (this.getMat(u.x + u.dir * 8, u.y - 4) === DIRT || this.getMat(u.x, u.y + 6) === DIRT));
+      if (c) {
+        const ahead = this.getMat(c.x + c.dir * 8, c.y - 4);
+        const angle = ahead === DIRT
+          ? (c.dir > 0 ? 0.12 : Math.PI - 0.12)
+          : (c.dir > 0 ? 0.65 : Math.PI - 0.65);
+        this.applyTool(this.aiTeam, { slot: 0, critterId: c.id, angle });
+        ai.aiCooldown = 175; return;
       }
     }
     // 4. Use secret tools (slots 3 & 4)
     for (const sIdx of [3, 4]) {
       const slot = ai.tools[sIdx];
-      if (slot.count <= 0 || this.tick < 240 || Math.random() > 0.35) continue;
-      if (slot.id === 'mortar' && enemyCritters.length >= 4) {
-        const shooter = this.findLowestCritter(this.aiTeam) || myCritters[0];
+      if (slot.count <= 0 || this.tick < 220 || Math.random() > 0.38) continue;
+      if (slot.id === 'mortar' && enemyCritters.length >= 3) {
+        const shooter = this.findFrontmostCritter(this.aiTeam) || myCritters[0];
         const target = enemyCritters[Math.floor(Math.random() * Math.min(6, enemyCritters.length))];
-        const tF = 56, dx = target.x - shooter.x, dy = target.y - (shooter.y - 6);
-        const vx = Math.max(-8.8, Math.min(8.8, (dx - 0.5 * this.wind * 0.068 * tF * tF) / tF + (Math.random() - 0.5) * 1.4));
-        const vy = Math.max(-9.2, Math.min(-2.0, (dy - 0.5 * 0.19 * tF * tF) / tF + (Math.random() - 0.5) * 1.0));
+        const tF = 58, dx = target.x - shooter.x, dy = target.y - (shooter.y - 6);
+        const vx = Math.max(-10.0, Math.min(10.0, (dx - 0.5 * this.wind * 0.068 * tF * tF) / tF + (Math.random() - 0.5) * 1.4));
+        const vy = Math.max(-9.5, Math.min(-2.0, (dy - 0.5 * 0.19 * tF * tF) / tF + (Math.random() - 0.5) * 1.0));
         this.applyTool(this.aiTeam, { slot: sIdx, critterId: shooter.id, vx, vy });
-        ai.aiCooldown = 260; return;
+        ai.aiCooldown = 240; return;
       }
-      if (slot.id === 'freeze' && enemyCritters.length >= 4) {
+      if (slot.id === 'freeze' && enemyCritters.length >= 3) {
         const tgt = enemyCritters[Math.floor(Math.random() * enemyCritters.length)];
         this.applyTool(this.aiTeam, { slot: sIdx, x: tgt.x, y: tgt.y });
-        ai.aiCooldown = 270; return;
+        ai.aiCooldown = 250; return;
       }
       if ((slot.id === 'mine' || slot.id === 'spring') && enemyCritters.length >= 2) {
-        const tgt = this.findLowestCritter(1 - this.aiTeam);
-        if (tgt) { this.applyTool(this.aiTeam, { slot: sIdx, x: tgt.x + 18, y: tgt.y }); ai.aiCooldown = 260; return; }
+        const tgt = this.findFrontmostCritter(1 - this.aiTeam);
+        if (tgt) {
+          const leadDir = tgt.team === 0 ? 1 : -1;
+          this.applyTool(this.aiTeam, { slot: sIdx, x: tgt.x + leadDir * 22, y: tgt.y });
+          ai.aiCooldown = 240; return;
+        }
       }
       if (slot.id === 'parachute') {
         const fl = myCritters.find(c => !c.hasChute && c.state === 'fall');
-        if (fl) { this.applyTool(this.aiTeam, { slot: sIdx, critterId: fl.id }); ai.aiCooldown = 200; return; }
+        if (fl) { this.applyTool(this.aiTeam, { slot: sIdx, critterId: fl.id }); ai.aiCooldown = 190; return; }
       }
       if (slot.id === 'blocker') {
-        const lead = this.findLowestCritter(this.aiTeam);
-        if (lead && lead.state === 'walk') { this.applyTool(this.aiTeam, { slot: sIdx, critterId: lead.id }); ai.aiCooldown = 220; return; }
+        const lead = this.findFrontmostCritter(this.aiTeam);
+        if (lead && lead.state === 'walk') { this.applyTool(this.aiTeam, { slot: sIdx, critterId: lead.id }); ai.aiCooldown = 210; return; }
       }
     }
-    ai.aiCooldown = 70;
+    ai.aiCooldown = 65;
   }
 
   step() {
@@ -400,7 +406,7 @@ export class BurrowSim {
     this.remainingTicks = Math.max(0, this.remainingTicks - 1);
 
     if (this.tick >= this.nextWindChangeTick) {
-      this.targetWind = (Math.random() * 2 - 1) * 0.92;
+      this.targetWind = (Math.random() * 2 - 1) * 0.92 * this.biome.windMult;
       if (Math.abs(this.targetWind) < 0.14) this.targetWind = 0;
       this.nextWindChangeTick = this.tick + 460 + Math.floor(Math.random() * 280);
       this.pendingEvents.push({ type: 'wind_shift', wind: Number(this.targetWind.toFixed(2)) });

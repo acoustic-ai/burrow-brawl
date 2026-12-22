@@ -1,10 +1,10 @@
 extends Node2D
 class_name ArenaRenderer
 
-## Destructible 360x560 Portrait Cavern Renderer — Loads all 22 maps from res://data/maps.json
+## Destructible 640x320 Landscape Cavern Renderer — Loads all 22 maps & 7 biomes from res://data/maps.json
 
-const W := 360
-const H := 560
+const W := 640
+const H := 320
 
 const EMPTY := 0
 const DIRT := 1
@@ -14,8 +14,9 @@ const STAIRS := 4
 const HAZARD := 5
 
 var map_catalog: Array = []
-var themes: Dictionary = {}
-var current_theme := { "skyTop": "#1e3a5f", "cave": "#1b1d33" }
+var biomes: Dictionary = {}
+var current_biome_key: String = "meadow"
+var current_biome: Dictionary = {}
 
 var grid := PackedByteArray()
 var terrain_img: Image
@@ -24,8 +25,8 @@ var terrain_tex: ImageTexture
 var map_id: int = 0
 var my_team: int = 0
 var wind: float = 0.0
-var spawns: Array = [{ "x": 38, "y": 102, "dir": 1 }, { "x": 322, "y": 128, "dir": -1 }]
-var goals: Array = [{ "x": 314, "y": 452 }, { "x": 46, "y": 452 }]
+var spawns: Array = [{ "x": 40, "y": 108, "dir": 1 }, { "x": 600, "y": 176, "dir": -1 }]
+var goals: Array = [{ "x": 592, "y": 126 }, { "x": 48, "y": 224 }]
 var critters: Array = []
 var projectiles: Array = []
 var hazards: Array = []
@@ -33,7 +34,7 @@ var zones: Array = []
 
 var aim_mode: String = ""
 var aim_origin := Vector2.ZERO
-var aim_angle: float = PI * 0.5
+var aim_angle: float = 0.0
 var aim_vel := Vector2.ZERO
 
 var _wind_streaks: Array = []
@@ -42,8 +43,8 @@ func _ready() -> void:
 	grid.resize(W * H)
 	terrain_img = Image.create(W, H, false, Image.FORMAT_RGBA8)
 	terrain_tex = ImageTexture.create_from_image(terrain_img)
-	for i in range(26):
-		_wind_streaks.append(Vector3(randf() * W, 30.0 + randf() * (H - 90.0), 10.0 + randf() * 16.0))
+	for i in range(32):
+		_wind_streaks.append(Vector3(randf() * W, 20.0 + randf() * (H - 40.0), 10.0 + randf() * 16.0))
 	_load_maps_json()
 	load_map(0)
 
@@ -54,12 +55,12 @@ func _load_maps_json() -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	if typeof(parsed) == TYPE_DICTIONARY:
 		map_catalog = parsed.get("maps", [])
-		themes = parsed.get("themes", {})
+		biomes = parsed.get("biomes", {})
 
 func _process(delta: float) -> void:
 	for i in range(_wind_streaks.size()):
 		var s: Vector3 = _wind_streaks[i]
-		s.x += wind * 130.0 * delta
+		s.x += wind * 140.0 * delta
 		if s.x > W + 20.0: s.x = -20.0
 		if s.x < -20.0: s.x = W + 20.0
 		_wind_streaks[i] = s
@@ -70,8 +71,8 @@ func load_map(id: int) -> void:
 		return
 	map_id = posmod(id, map_catalog.size())
 	var def: Dictionary = map_catalog[map_id]
-	var th_key := str(def.get("theme", "canyon"))
-	current_theme = themes.get(th_key, { "skyTop": "#1e3a5f", "cave": "#1b1d33" })
+	current_biome_key = str(def.get("biome", "meadow"))
+	current_biome = biomes.get(current_biome_key, {})
 	spawns = def.get("spawns", spawns)
 	goals = def.get("goals", goals)
 
@@ -80,7 +81,6 @@ func load_map(id: int) -> void:
 	_fill_rect(0, H - 6, W, 6, STEEL)
 	_fill_rect(0, 0, 6, H, STEEL)
 	_fill_rect(W - 6, 0, 6, H, STEEL)
-	_fill_rect(6, 534, W - 12, 20, HAZARD)
 
 	for poly in def.get("polys", []):
 		var pts: Array[Vector2] = []
@@ -88,9 +88,19 @@ func load_map(id: int) -> void:
 			pts.append(Vector2(float(p[0]), float(p[1])))
 		_fill_poly(pts, DIRT)
 
+	for cv in def.get("carves", []):
+		var cx := float(cv[0]); var cy := float(cv[1]); var r := float(cv[2])
+		for y in range(maxi(6, int(cy - r)), mini(H - 6, int(cy + r) + 1)):
+			for x in range(maxi(6, int(cx - r)), mini(W - 6, int(cx + r) + 1)):
+				if (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r and grid[y * W + x] == DIRT:
+					grid[y * W + x] = EMPTY
+
 	for rk in def.get("rocks", []):
 		var rep := [DIRT] if bool(rk[3]) else [DIRT, EMPTY]
 		_fill_rock(float(rk[0]), float(rk[1]), float(rk[2]), rep)
+
+	for hz in def.get("hazards", [[6, H - 22, W - 12, 16]]):
+		_fill_rect(int(hz[0]), int(hz[1]), int(hz[2]), int(hz[3]), HAZARD)
 
 	for st in def.get("steel", []):
 		_fill_rect(int(st[0]), int(st[1]), int(st[2]), int(st[3]), STEEL)
@@ -166,10 +176,12 @@ func _fill_rock(cx: float, cy: float, r: float, replace_list: Array) -> void:
 				grid[y * W + x] = ROCK
 
 func _rebuild_texture(x0: int, y0: int, x1: int, y1: int) -> void:
-	var bx0 := maxi(0, x0)
-	var by0 := maxi(0, y0)
-	var bx1 := mini(W - 1, x1)
-	var by1 := mini(H - 1, y1)
+	var bx0 := maxi(0, x0); var by0 := maxi(0, y0)
+	var bx1 := mini(W - 1, x1); var by1 := mini(H - 1, y1)
+	var top_rgb: Array = current_biome.get("top", [56, 184, 84])
+	var soil_rgb: Array = current_biome.get("soil", [138, 88, 52])
+	var rock_rgb: Array = current_biome.get("rock", [98, 108, 128])
+	var haz_rgb: Array = current_biome.get("hazard", [248, 86, 26])
 	for y in range(by0, by1 + 1):
 		for x in range(bx0, bx1 + 1):
 			var m := grid[y * W + x]
@@ -181,25 +193,28 @@ func _rebuild_texture(x0: int, y0: int, x1: int, y1: int) -> void:
 			var c: Color
 			if m == DIRT:
 				if up_empty or up2_empty:
-					c = Color(0.24, 0.74, 0.36)
+					c = Color(float(top_rgb[0]) / 255.0, float(top_rgb[1]) / 255.0, float(top_rgb[2]) / 255.0)
+				elif current_biome_key == "cyber" and (x % 14 == 0 or y % 14 == 0):
+					c = Color(0.11, 0.45, 0.62)
 				else:
 					var st := sin(y * 0.22) * 0.05
-					c = Color(0.54 + st, 0.34 + st * 0.6, 0.21 + st * 0.4)
+					c = Color(float(soil_rgb[0]) / 255.0 + st, float(soil_rgb[1]) / 255.0 + st * 0.6, float(soil_rgb[2]) / 255.0 + st * 0.4)
 			elif m == ROCK:
 				var hi := 0.12 if up_empty else 0.0
-				c = Color(0.36 + hi, 0.42 + hi, 0.52 + hi)
+				c = Color(float(rock_rgb[0]) / 255.0 + hi, float(rock_rgb[1]) / 255.0 + hi, float(rock_rgb[2]) / 255.0 + hi)
 			elif m == STEEL:
 				c = Color(0.28, 0.33, 0.40)
 			elif m == STAIRS:
 				c = Color(0.89, 0.63, 0.27)
 			else:
-				c = Color(0.96, 0.38, 0.12)
+				c = Color(float(haz_rgb[0]) / 255.0, float(haz_rgb[1]) / 255.0, float(haz_rgb[2]) / 255.0)
 			terrain_img.set_pixel(x, y, c)
 	terrain_tex.update(terrain_img)
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, W, H * 0.45), Color.html(str(current_theme.get("skyTop", "#1e3a5f"))))
-	draw_rect(Rect2(0, H * 0.45, W, H * 0.55), Color.html(str(current_theme.get("cave", "#1b1d33"))))
+	var sky_arr: Array = current_biome.get("sky", ["#1d4ed8", "#60a5fa", "#fef3c7", "#1e293b"])
+	draw_rect(Rect2(0, 0, W, H * 0.5), Color.html(str(sky_arr[0])))
+	draw_rect(Rect2(0, H * 0.5, W, H * 0.5), Color.html(str(sky_arr[3])))
 
 	if absf(wind) > 0.05:
 		for s in _wind_streaks:
