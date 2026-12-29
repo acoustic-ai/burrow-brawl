@@ -352,6 +352,12 @@ export function createBurrowAudio() {
     },
     isMusicMuted: () => musicMuted,
     isSfxMuted: () => sfxMuted,
+    suspend() {
+      if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+    },
+    resume() {
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    },
 
     click: () => sfxTone(740, 1080, 0.045, 'triangle', 0.11),
     dig: () => { sfxNoise(0.075, 0.14, 'bandpass', 1100, 420); sfxTone(145, 70, 0.06, 'sine', 0.12); },

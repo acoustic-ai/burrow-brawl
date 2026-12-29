@@ -1,0 +1,21 @@
+{
+  "appId": "com.burrowbrawl.app",
+  "appName": "Burrow Brawl",
+  "webDir": "../client-web",
+  "android": {
+    "backgroundColor": "#060b16",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "ios": {
+    "backgroundColor": "#060b16",
+    "contentInset": "never"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK",
+      "backgroundColor": "#060b16"
+    }
+  }
+}

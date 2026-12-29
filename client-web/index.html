@@ -127,8 +127,8 @@
           <button id="cycleTrackLobbyBtn" class="sec-btn" style="flex:1;color:#fde047;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 <span id="trackNameLabel">Neon Burrow</span></button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
-          <button id="quickBtn" class="primary-btn">🌍 Play Anyone (Quick Match)</button>
-          <button id="soloBtn" class="sec-btn">🤖 Solo Practice vs AI</button>
+          <button id="soloBtn" class="primary-btn">🤖 Solo vs AI (Instant)</button>
+          <button id="quickBtn" class="sec-btn" style="border-color:#2dd4bf;color:#5eead4;">🌍 Global 1v1 Match</button>
         </div>
         <div style="display:flex;gap:6px;margin-bottom:6px;">
           <button id="createRoomBtn" class="sec-btn" style="flex:1;border-color:rgba(251,191,36,0.55);color:#fde047;">🤝 Invite Friend</button>
@@ -140,7 +140,7 @@
           <button id="copyInviteBtn" class="sec-btn" style="color:#5eead4;border-color:rgba(45,212,191,0.5);">📋 Copy / Share Link</button>
         </div>
         <button id="openPaywallBtn" class="pro-btn" style="margin-bottom:5px;">⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)</button>
-        <div id="lobbyStatus" style="font-size:10.5px;color:#94a3b8;min-height:14px;">Connecting to server...</div>
+        <div id="lobbyStatus" style="font-size:10.5px;color:#94a3b8;min-height:14px;">Solo AI ready offline · Connecting to Global 1v1...</div>
       </div>
     </div>
 
@@ -189,7 +189,7 @@
     </div>
 
     <div id="dockBar" class="dock-wrap">
-      <div id="toolHint">Connect to play 1v1 across 22 landscape arenas!</div>
+      <div id="toolHint">Keys 1–5 switch tools · Rock blocks Diggers — blast with Bombs or Mortar!</div>
       <div id="toolDock"></div>
     </div>
   </div>
@@ -197,9 +197,11 @@
 
 <script type="module">
   import { createBurrowAudio } from './audio.js';
-  const AudioFX = createBurrowAudio();
+  import { LocalBurrowSim } from './offline-sim.js';
+  import { createNativeBridge } from './native-bridge.js';
 
-  const W = 640, H = 320, DPR = 2;
+  const AudioFX = createBurrowAudio();
+  const W = 640, H = 320;
   const EMPTY = 0, DIRT = 1, ROCK = 2, STEEL = 3, STAIRS = 4, HAZARD = 5;
   const TOOLS = {
     dig:       { name:'Dig',     short:'DIG',    icon:'⛏', desc:'Press your critter & drag arrow to dig ANY direction · Rock blocks digging!' },
@@ -215,60 +217,121 @@
 
   function roundRectPath(c, x, y, w, h, r) {
     const rad = Math.min(r, w * 0.5, h * 0.5);
-    c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath();
+    c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad);
+    c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath();
   }
   function hash2(x, y) { let n = (x * 374761393 + y * 668265263) ^ 0x5bf03635; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; }
 
-  let MAP_DATA = { biomes: {}, maps: [] }, currentMapDef = null, isPro = localStorage.getItem('burrowPro') === '1', matchesPlayed = 0;
-  const grid = new Uint8Array(W * H), tCan = document.createElement('canvas'); tCan.width = W; tCan.height = H;
-  const tCtx = tCan.getContext('2d'), tImg = tCtx.createImageData(W, H);
+  const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d'), appShell = document.getElementById('appShell');
+  const lobbyOverlay = document.getElementById('lobbyOverlay'), endOverlay = document.getElementById('endOverlay'), mapModal = document.getElementById('mapModal'), paywallModal = document.getElementById('paywallModal');
+  const lobbyStatus = document.getElementById('lobbyStatus'), roomBadge = document.getElementById('roomBadge'), toolDock = document.getElementById('toolDock'), toolHint = document.getElementById('toolHint'), enemySecretsEl = document.getElementById('enemySecrets');
 
-  function buildMapById(id) {
-    const def = MAP_DATA.maps[id] || MAP_DATA.maps[0]; if (!def) return;
-    currentMapDef = def; grid.fill(EMPTY);
-    const fillRect = (x, y, w, h, m) => { for (let yy = Math.max(0, y | 0); yy <= Math.min(H - 1, (y + h - 1) | 0); yy++) for (let xx = Math.max(0, x | 0); xx <= Math.min(W - 1, (x + w - 1) | 0); xx++) grid[yy * W + xx] = m; };
-    const fillPoly = (pts, m) => {
-      let minY = H, maxY = 0; for (const p of pts) { if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
-      for (let y = Math.max(0, Math.floor(minY)); y <= Math.min(H - 1, Math.ceil(maxY)); y++) {
-        const xs = [];
-        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const yi = pts[i][1], yj = pts[j][1]; if ((yi > y) !== (yj > y)) xs.push(pts[i][0] + ((y - yi) * (pts[j][0] - pts[i][0])) / (yj - yi)); }
-        xs.sort((a, b) => a - b);
-        for (let k = 0; k < xs.length; k += 2) for (let x = Math.max(0, Math.floor(xs[k])); x <= Math.min(W - 1, Math.ceil(xs[k + 1] ?? xs[k])); x++) grid[y * W + x] = m;
-      }
-    };
-    fillRect(0, 0, W, 6, STEEL); fillRect(0, H - 6, W, 6, STEEL); fillRect(0, 0, 6, H, STEEL); fillRect(W - 6, 0, 6, H, STEEL);
-    for (const poly of (def.polys || [])) fillPoly(poly, DIRT);
-    for (const [cx, cy, r] of (def.carves || [])) for (let y = Math.max(6, Math.floor(cy - r)); y <= Math.min(H - 7, Math.ceil(cy + r)); y++) for (let x = Math.max(6, Math.floor(cx - r)); x <= Math.min(W - 7, Math.ceil(cx + r)); x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r && grid[y * W + x] === DIRT) grid[y * W + x] = EMPTY;
-    for (const [cx, cy, r, od] of (def.rocks || [])) {
-      const pad = r + 5, seed = cx * 0.13 + cy * 0.07;
-      for (let y = Math.max(6, Math.floor(cy - pad)); y <= Math.min(H - 7, Math.ceil(cy + pad)); y++) for (let x = Math.max(6, Math.floor(cx - pad)); x <= Math.min(W - 7, Math.ceil(cx + pad)); x++) {
-        const dx = x - cx, dy = y - cy, ang = Math.atan2(dy, dx), lim = r * (0.9 + 0.14 * Math.sin(ang * 3 + seed) + 0.08 * Math.cos(ang * 5 - seed * 1.4));
-        if (dx * dx + dy * dy <= lim * lim) { const cur = grid[y * W + x]; if (od ? cur === DIRT : (cur === DIRT || cur === EMPTY)) grid[y * W + x] = ROCK; }
-      }
+  let MAP_DATA = { maps: [], biomes: {} }, currentMapDef = null, isPro = false, matchesPlayed = 0;
+  let ws = null, wsConnected = false, wsRetryMs = 2000;
+  let localSim = null, localLoop = null;
+  let myTeam = 0, mapId = 0, selectedMapChoice = 0, inMatch = false;
+  let spawns = [{x:40,y:108,dir:1},{x:600,y:176,dir:-1}], goals = [{x:592,y:126},{x:48,y:224}];
+  let myTools = [], enemySecrets = [], critters = [], projectiles = [], hazards = [], zones = [], popups = [], particles = [];
+  let wind = 0.25, remainingTicks = 5400, selectedSlot = 0, animTime = 0, shake = 0, currentInviteCode = '', lastBackTap = 0;
+  const pointer = { x: W / 2, y: H / 2, down: false, inside: false, anchor: null, digAngle: 0, mvx: 0, mvy: 0 };
+  const weatherParts = Array.from({ length: 48 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 1.8, sp: 0.4 + Math.random() * 1.1, ph: Math.random() * 6.28 }));
+
+  const Native = createNativeBridge({
+    onProChanged: (pro) => { isPro = pro; updateProUI(); },
+    onPriceLoaded: () => updateProUI(),
+    onPauseAudio: () => AudioFX.suspend(),
+    onResumeAudio: () => AudioFX.resume(),
+    onStatusToast: (msg) => {
+      lobbyStatus.textContent = msg; lobbyStatus.style.color = '#fde047';
+      popups.push({ x: W / 2, y: 52, text: msg, color: '#fde047', life: 75 });
+    },
+    onBackPress: () => {
+      if (!paywallModal.classList.contains('is-hidden')) { paywallModal.classList.add('is-hidden'); return true; }
+      if (!mapModal.classList.contains('is-hidden')) { mapModal.classList.add('is-hidden'); return true; }
+      if (!endOverlay.classList.contains('is-hidden')) { endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); return true; }
+      if (inMatch && lobbyOverlay.classList.contains('is-hidden')) { lobbyOverlay.classList.remove('is-hidden'); return true; }
+      const now = Date.now();
+      if (now - lastBackTap < 2000) return false; // allow exit on double-back
+      lastBackTap = now;
+      popups.push({ x: W / 2, y: H - 56, text: 'Press Back again to exit', color: '#fde047', life: 60 });
+      return true;
     }
-    for (const [x, y, w, h] of (def.hazards || [[6, 298, W - 12, 16]])) fillRect(x, y, w, h, HAZARD);
-    for (const [x, y, w, h] of (def.steel || [])) fillRect(x, y, w, h, STEEL);
-    spawns = def.spawns; goals = def.goals; paintTerrain();
-  }
+  });
+  isPro = Native.getIsPro();
 
-  function paintTerrain(x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1) {
+  // Terrain bitmap cache
+  const grid = new Uint8Array(W * H), tCan = document.createElement('canvas');
+  tCan.width = W; tCan.height = H;
+  const tCtx = tCan.getContext('2d'), tImg = tCtx.createImageData(W, H), tBuf = tImg.data;
+  function fillRect(x, y, w, h, m) { for (let yy = Math.max(0, y | 0); yy < Math.min(H, (y + h) | 0); yy++) for (let xx = Math.max(0, x | 0); xx < Math.min(W, (x + w) | 0); xx++) grid[yy * W + xx] = m; }
+  function fillPoly(pts, m) {
+    let minY = H, maxY = 0; for (const [, y] of pts) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    for (let y = Math.max(0, Math.floor(minY)); y <= Math.min(H - 1, Math.ceil(maxY)); y++) {
+      const xs = [];
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y)) xs.push(xi + ((y - yi) * (xj - xi)) / (yj - yi)); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k < xs.length; k += 2) for (let x = Math.max(0, Math.floor(xs[k])); x <= Math.min(W - 1, Math.ceil(xs[k + 1])); x++) grid[y * W + x] = m;
+    }
+  }
+  function fillRock(cx, cy, r, onlyDirt) {
+    const pad = Math.ceil(r) + 5, seed = cx * 0.13 + cy * 0.07;
+    for (let y = Math.max(0, Math.floor(cy - pad)); y <= Math.min(H - 1, Math.ceil(cy + pad)); y++)
+      for (let x = Math.max(0, Math.floor(cx - pad)); x <= Math.min(W - 1, Math.ceil(cx + pad)); x++) {
+        const dx = x - cx, dy = y - cy, ang = Math.atan2(dy, dx), lim = r * (0.9 + 0.14 * Math.sin(ang * 3 + seed) + 0.08 * Math.cos(ang * 5 - seed * 1.4));
+        if (dx * dx + dy * dy <= lim * lim) { const c = grid[y * W + x]; if (onlyDirt ? c === DIRT : (c === DIRT || c === EMPTY)) grid[y * W + x] = ROCK; }
+      }
+  }
+  function buildMapById(id) {
+    if (!MAP_DATA.maps.length) return;
+    currentMapDef = MAP_DATA.maps[((id | 0) % MAP_DATA.maps.length + MAP_DATA.maps.length) % MAP_DATA.maps.length];
+    spawns = currentMapDef.spawns; goals = currentMapDef.goals;
+    grid.fill(EMPTY); fillRect(0, 0, W, 6, STEEL); fillRect(0, H - 6, W, 6, STEEL); fillRect(0, 0, 6, H, STEEL); fillRect(W - 6, 0, 6, H, STEEL);
+    for (const p of (currentMapDef.polys || [])) fillPoly(p, DIRT);
+    for (const [cx, cy, r] of (currentMapDef.carves || [])) {
+      const r2 = r * r;
+      for (let y = Math.max(6, Math.floor(cy - r)); y <= Math.min(H - 7, Math.ceil(cy + r)); y++)
+        for (let x = Math.max(6, Math.floor(cx - r)); x <= Math.min(W - 7, Math.ceil(cx + r)); x++)
+          if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2 && grid[y * W + x] === DIRT) grid[y * W + x] = EMPTY;
+    }
+    for (const [rx, ry, rr, only] of (currentMapDef.rocks || [])) fillRock(rx, ry, rr, only);
+    for (const [hx, hy, hw, hh] of (currentMapDef.hazards || [[6, H - 22, W - 12, 16]])) fillRect(hx, hy, hw, hh, HAZARD);
+    for (const [sx, sy, sw, sh] of (currentMapDef.steel || [])) fillRect(sx, sy, sw, sh, STEEL);
+    paintTerrain(0, 0, W - 1, H - 1);
+  }
+  function paintTerrain(x0, y0, x1, y1) {
+    const bk = currentMapDef?.biome || 'meadow', B = MAP_DATA.biomes[bk] || { top:[56,184,84], topAlt:[254,240,138], soil:[138,88,52], under:[62,74,48], rock:[98,108,128], hazard:[248,86,26] };
     const bx0 = Math.max(0, x0 | 0), by0 = Math.max(0, y0 | 0), bx1 = Math.min(W - 1, x1 | 0), by1 = Math.min(H - 1, y1 | 0);
-    const d = tImg.data, bk = currentMapDef?.biome || 'meadow', B = MAP_DATA.biomes[bk] || { top:[56,184,84], topAlt:[254,240,138], soil:[138,88,52], under:[62,74,48], rock:[98,108,128], hazard:[248,86,26] };
     for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
-      const i = y * W + x, p = i * 4, m = grid[i];
-      if (m === EMPTY) { d[p] = d[p + 1] = d[p + 2] = d[p + 3] = 0; continue; }
-      const h = hash2(x, y), h2 = hash2(x >> 2, y >> 2), up = y > 0 && grid[i - W] === EMPTY, up2 = y > 2 && grid[i - W * 2] === EMPTY;
+      const idx = y * W + x, p = idx * 4, m = grid[idx];
+      if (m === EMPTY) { tBuf[p + 3] = 0; continue; }
+      const n = hash2(x, y), up1 = y > 0 && grid[idx - W] === EMPTY, up3 = y > 3 && grid[idx - W * 3] === EMPTY;
+      const dn1 = y < H - 1 && grid[idx + W] === EMPTY;
       let r = 0, g = 0, b = 0;
       if (m === DIRT) {
-        if (up || up2) { r = B.top[0] * (up ? 1.12 : 0.95); g = B.top[1] * (up ? 1.12 : 0.95); b = B.top[2] * (up ? 1.12 : 0.95); }
-        else if (bk === 'cyber' && (x % 14 === 0 || y % 14 === 0)) { r = 28; g = 110; b = 152; }
-        else if (bk === 'volcano' && Math.abs(Math.sin(x * 0.08 + y * 0.12 + h2 * 3)) < 0.055) { r = 249; g = 115; b = 22; }
-        else { const st = Math.sin((y + Math.sin(x * 0.05) * 4) * 0.22) * 14; r = B.soil[0] + st + (h2 - 0.5) * 18; g = B.soil[1] + st * 0.7; b = B.soil[2] + st * 0.5; }
-      } else if (m === ROCK) { const hi = up ? 30 : 0; r = B.rock[0] + hi + (h2 - 0.5) * 20; g = B.rock[1] + hi + (h2 - 0.5) * 20; b = B.rock[2] + hi + (h2 - 0.5) * 20; }
-      else if (m === STEEL) { r = 68 + h * 10; g = 78 + h * 10; b = 96 + h * 10; }
-      else if (m === STAIRS) { r = 228; g = 160; b = 68; }
-      else { r = B.hazard[0]; g = B.hazard[1] + h * 40; b = B.hazard[2]; }
-      d[p] = Math.max(0, Math.min(255, r)); d[p + 1] = Math.max(0, Math.min(255, g)); d[p + 2] = Math.max(0, Math.min(255, b)); d[p + 3] = 255;
+        if (up1 || up3) {
+          const fl = n > 0.87 && up1; const src = fl ? (B.topAlt || B.top) : B.top;
+          r = src[0] + (n - 0.5) * 18; g = src[1] + (n - 0.5) * 18; b = src[2] + (n - 0.5) * 14;
+        } else if (dn1) { r = (B.under || B.soil)[0]; g = (B.under || B.soil)[1]; b = (B.under || B.soil)[2]; }
+        else if (bk === 'cyber') {
+          const onG = (x % 14 === 0 || y % 14 === 0);
+          r = onG ? 28 : B.soil[0] + (n - 0.5) * 12; g = onG ? 115 : B.soil[1] + (n - 0.5) * 12; b = onG ? 160 : B.soil[2] + (n - 0.5) * 16;
+        } else if (bk === 'volcano') {
+          const crack = Math.abs(Math.sin(x * 0.14 + y * 0.18 + n * 1.4)) > 0.965;
+          r = crack ? 235 : B.soil[0] + (n - 0.5) * 16; g = crack ? 92 : B.soil[1] + (n - 0.5) * 14; b = crack ? 24 : B.soil[2] + (n - 0.5) * 14;
+        } else if (bk === 'crystal') {
+          const fac = ((x + y) >> 3) % 2 === 0 ? 12 : -8;
+          r = B.soil[0] + fac + (n - 0.5) * 16; g = B.soil[1] + fac * 0.6 + (n - 0.5) * 14; b = B.soil[2] + fac * 1.4 + (n - 0.5) * 20;
+        } else {
+          const st = Math.sin(y * 0.22 + x * 0.04) * 12;
+          r = B.soil[0] + st + (n - 0.5) * 20; g = B.soil[1] + st * 0.65 + (n - 0.5) * 16; b = B.soil[2] + st * 0.4 + (n - 0.5) * 12;
+        }
+      } else if (m === ROCK) {
+        const hi = up1 ? 30 : 0; r = B.rock[0] + hi + (n - 0.5) * 20; g = B.rock[1] + hi + (n - 0.5) * 20; b = B.rock[2] + hi + (n - 0.5) * 22;
+      } else if (m === STEEL) {
+        const riv = (x % 8 === 2 && y % 8 === 2) ? 45 : 0; r = 74 + riv; g = 86 + riv; b = 104 + riv;
+      } else if (m === STAIRS) { r = 228; g = 162; b = 68; }
+      else if (m === HAZARD) { r = B.hazard[0]; g = B.hazard[1]; b = B.hazard[2]; }
+      tBuf[p] = Math.max(0, Math.min(255, r)); tBuf[p + 1] = Math.max(0, Math.min(255, g)); tBuf[p + 2] = Math.max(0, Math.min(255, b)); tBuf[p + 3] = 255;
     }
     tCtx.putImageData(tImg, 0, 0, bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
   }
@@ -286,17 +349,10 @@
     }
   }
 
-  const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d'), appShell = document.getElementById('appShell');
-  const lobbyOverlay = document.getElementById('lobbyOverlay'), endOverlay = document.getElementById('endOverlay'), mapModal = document.getElementById('mapModal'), paywallModal = document.getElementById('paywallModal');
-  const lobbyStatus = document.getElementById('lobbyStatus'), roomBadge = document.getElementById('roomBadge'), toolDock = document.getElementById('toolDock'), toolHint = document.getElementById('toolHint'), enemySecretsEl = document.getElementById('enemySecrets');
-
-  let ws = null, myTeam = 0, mapId = 0, selectedMapChoice = 0, inMatch = false, spawns = [{x:40,y:108,dir:1},{x:600,y:176,dir:-1}], goals = [{x:592,y:126},{x:48,y:224}];
-  let myTools = [], enemySecrets = [], critters = [], projectiles = [], hazards = [], zones = [], popups = [], particles = [];
-  let wind = 0.25, remainingTicks = 5400, selectedSlot = 0, animTime = 0, shake = 0, currentInviteCode = '';
-  const pointer = { x: W / 2, y: H / 2, down: false, inside: false, anchor: null, digAngle: 0, mvx: 0, mvy: 0 };
-
   function updateProUI() {
-    document.getElementById('openPaywallBtn').textContent = isPro ? '👑 PRO UNLOCKED — Ad-Free + All 22 Maps' : '⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)';
+    const price = Native.getPriceLabel();
+    document.getElementById('openPaywallBtn').textContent = isPro ? '👑 PRO UNLOCKED — Ad-Free + All 22 Maps' : `⭐ Remove Ads + Unlock 16 Pro Maps (${price})`;
+    document.getElementById('buyProBtn').textContent = `Unlock Pro Pack — ${price}`;
     renderMapGrid();
   }
   function showPaywall(reason = 'One-time upgrade — zero pay-to-win!') { document.getElementById('paywallReason').textContent = reason; paywallModal.classList.remove('is-hidden'); }
@@ -311,7 +367,7 @@
       card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:4px;"><span style="font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.id + 1}. ${m.name}</span><span style="font-size:8px;font-weight:900;padding:1px 5px;border-radius:999px;${locked ? 'background:#f59e0b;color:#1e1b0b;' : 'background:rgba(45,212,191,0.22);color:#5eead4;'}">${locked ? '🔒 PRO' : m.premium ? 'PRO' : 'FREE'}</span></div><div style="font-size:9px;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${B.name} · ${m.tagline}</div>`;
       card.onclick = () => {
         AudioFX.unlock(); AudioFX.click();
-        if (locked) { showPaywall(`"${m.name}" (${B.name}) is 1 of 16 Pro Maps! Unlock all 16 + remove ads for $3.99.`); return; }
+        if (locked) { showPaywall(`"${m.name}" (${B.name}) is 1 of 16 Pro Maps! Unlock all 16 + remove ads for ${Native.getPriceLabel()}.`); return; }
         selectedMapChoice = m.id; document.getElementById('selectedMapLabel').textContent = m.name; buildMapById(m.id); mapModal.classList.add('is-hidden'); renderMapGrid();
       };
       mg.appendChild(card);
@@ -337,59 +393,107 @@
   function renderEnemySecrets() {
     enemySecretsEl.innerHTML = enemySecrets.map(s => (s.revealed && s.id && TOOLS[s.id]) ? `<span class="glass hud-btn" style="color:#fdba74;border-color:rgba(251,146,60,0.7);">${TOOLS[s.id].icon} ${TOOLS[s.id].short}</span>` : `<span class="glass hud-btn" style="color:#cbd5e1;">? SECRET</span>`).join('');
   }
-  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  // Unified message handler for BOTH Live WebSocket 1v1 AND Local Offline Solo AI!
+  function stopLocalSim() { if (localLoop) { clearInterval(localLoop); localLoop = null; } localSim = null; }
+  function handleMatchMessage(msg) {
+    if (msg.type === 'paywall_required') showPaywall(`"${msg.mapName}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`);
+    else if (msg.type === 'room_created') {
+      currentInviteCode = msg.code; document.getElementById('inviteCodeBig').textContent = msg.code;
+      document.getElementById('inviteBox').classList.remove('is-hidden');
+      lobbyStatus.textContent = `Room ${msg.code} open! Share link or code with your friend.`; lobbyStatus.style.color = '#fde047';
+    } else if (msg.type === 'waiting_quick_match') { lobbyStatus.textContent = 'Finding opponent worldwide...'; lobbyStatus.style.color = '#7dd3fc'; }
+    else if (msg.type === 'error' || msg.type === 'opponent_left') { lobbyStatus.textContent = msg.message; lobbyStatus.style.color = '#fb7185'; }
+    else if (msg.type === 'rematch_status') { document.getElementById('rematchStatus').textContent = `Play Again ready (${msg.ready}/${msg.total}) — waiting on opponent...`; }
+    else if (msg.type === 'match_start') {
+      inMatch = true; myTeam = msg.teamId; mapId = msg.mapId; spawns = msg.spawns; goals = msg.goals; wind = msg.wind;
+      myTools = msg.myTools; enemySecrets = msg.enemySecrets; critters = []; projectiles = []; hazards = []; zones = [];
+      buildMapById(mapId);
+      document.getElementById('t0Label').textContent = myTeam === 0 ? 'YOU · MOSSKINS' : 'MOSSKINS';
+      document.getElementById('t1Label').textContent = myTeam === 1 ? 'YOU · EMBERS' : (localSim ? 'EMBERS · AI' : 'EMBERS');
+      roomBadge.textContent = `${msg.roomCode || 'LIVE'} · ${msg.mapName}`;
+      lobbyOverlay.classList.add('is-hidden'); endOverlay.classList.add('is-hidden');
+      AudioFX.startMusic('normal'); updateTrackLabel(true); renderDock(); renderEnemySecrets();
+    } else if (msg.type === 'state') {
+      remainingTicks = msg.remainingTicks; wind = msg.wind; if (remainingTicks <= 900) AudioFX.setIntensity('clutch');
+      myTools = msg.myTools; enemySecrets = msg.enemySecrets; critters = msg.critters; projectiles = msg.projectiles; hazards = msg.hazards; zones = msg.zones;
+      document.getElementById('p0Score').textContent = msg.teams[0].exited; document.getElementById('p0Alive').textContent = msg.teams[0].alive; document.getElementById('p0Queue').textContent = msg.teams[0].queue;
+      document.getElementById('p1Score').textContent = msg.teams[1].exited; document.getElementById('p1Alive').textContent = msg.teams[1].alive; document.getElementById('p1Queue').textContent = msg.teams[1].queue;
+      const secs = Math.ceil(remainingTicks / 30); document.getElementById('timerDisplay').textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+      const st = Math.round(Math.abs(wind) * 20), wb = document.getElementById('windBar'); document.getElementById('windText').textContent = st <= 1 ? 'CALM' : (wind > 0 ? `►${st}` : `◄${st}`);
+      const pct = Math.min(50, Math.abs(wind) * 38); wb.style.left = wind >= 0 ? '50%' : `${50 - pct}%`; wb.style.width = `${pct}%`;
+      for (const op of (msg.terrainOps || [])) { applyTerrainOp(op); if (op.op === 'stairs') AudioFX.stair(); else if (op.op === 'dig') AudioFX.dig(); }
+      for (const e of (msg.events || [])) {
+        if (e.type === 'boom') { AudioFX.boom(Boolean(e.rockBroken)); shake = Math.min(9, shake + 5.5); for (let k = 0; k < 16; k++) { const a = Math.random() * 6.28, sp = 1.5 + Math.random() * 3; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 26, color: k % 2 ? '#fb923c' : '#fef08a' }); } if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 }); }
+        else if (e.type === 'clink') { AudioFX.clink(); popups.push({ x: e.x, y: e.y, text: 'ROCK! BOMB IT', color: '#e2e8f0', life: 44 }); }
+        else if (e.type === 'launch') AudioFX.launch(); else if (e.type === 'freeze') AudioFX.freeze(); else if (e.type === 'exit') AudioFX.exit(e.team === myTeam);
+        else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); popups.push({ x: W / 2, y: 46, text: `ENEMY USED ${e.toolId.toUpperCase()}!`, color: '#fdba74', life: 64 }); }
+      }
+      renderDock(); renderEnemySecrets();
+    } else if (msg.type === 'match_end') {
+      inMatch = false; matchesPlayed++; AudioFX.setIntensity('lobby'); AudioFX.nextTrack(); updateTrackLabel(false);
+      const won = msg.winner === myTeam, draw = msg.winner === -1; if (!draw) AudioFX.fanfare(won);
+      document.getElementById('endTitle').textContent = draw ? 'Draw!' : won ? 'Victory!' : 'Defeat!';
+      document.getElementById('endTitle').style.color = draw ? '#fff' : won ? '#2dd4bf' : '#fb923c';
+      document.getElementById('endScore').textContent = `${msg.scores[0]}  vs  ${msg.scores[1]}`;
+      document.getElementById('endReason').textContent = msg.reason;
+      document.getElementById('endSecrets').textContent = `Mosskins secrets: ${msg.allSecrets[0].join(', ')} · Embers secrets: ${msg.allSecrets[1].join(', ')}`;
+      document.getElementById('adNotice').textContent = isPro ? '👑 Ad-Free PRO Active' : '';
+      document.getElementById('rematchStatus').textContent = localSim ? 'Play Again jumps straight to the next arena!' : 'Play Again swaps sides & switches map!';
+      endOverlay.classList.remove('is-hidden');
+      Native.onMatchCompleted();
+    }
+  }
+
+  function startOfflineSolo(startMapId) {
+    const def = MAP_DATA.maps[startMapId] || MAP_DATA.maps[0];
+    if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
+    stopLocalSim();
+    localSim = new LocalBurrowSim(MAP_DATA, startMapId);
+    handleMatchMessage(localSim.getMatchStart());
+    let snap = 0;
+    localLoop = setInterval(() => {
+      if (!localSim) return;
+      localSim.step(); snap++;
+      if (snap % 2 === 0 || localSim.ended) handleMatchMessage(localSim.getSnapshot());
+      if (localSim.ended) { handleMatchMessage(localSim.getMatchEnd()); clearInterval(localLoop); localLoop = null; }
+    }, 33);
+  }
+
+  function send(obj) {
+    if (localSim && obj.type === 'use_tool') { localSim.applyTool(0, obj); return; }
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    else if (obj.type === 'quick_match' || obj.type === 'create_room' || obj.type === 'join_room') {
+      lobbyStatus.textContent = 'Online 1v1 server offline — tap Solo vs AI to play right now!';
+      lobbyStatus.style.color = '#fde047';
+    }
+  }
 
   function connectWS() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}`);
-    ws.onopen = () => {
-      const jc = new URLSearchParams(location.search).get('join');
-      if (jc && jc.length === 4) { document.getElementById('codeInput').value = jc.toUpperCase(); send({ type: 'join_room', code: jc.toUpperCase() }); }
-      else { lobbyStatus.textContent = 'Connected! Play anyone worldwide, invite a friend, or practice vs AI.'; lobbyStatus.style.color = '#5eead4'; }
-    };
-    ws.onclose = () => { lobbyStatus.textContent = 'Disconnected — retrying...'; lobbyStatus.style.color = '#fb7185'; setTimeout(connectWS, 2000); };
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === 'paywall_required') showPaywall(`"${msg.mapName}" requires Burrow Brawl PRO (${msg.price})!`);
-      else if (msg.type === 'room_created') { currentInviteCode = msg.code; document.getElementById('inviteCodeBig').textContent = msg.code; document.getElementById('inviteBox').classList.remove('is-hidden'); lobbyStatus.textContent = `Waiting for friend to join ${msg.code}...`; roomBadge.textContent = `ROOM ${msg.code}`; }
-      else if (msg.type === 'waiting_quick_match') { document.getElementById('inviteBox').classList.add('is-hidden'); lobbyStatus.textContent = 'Matching you with a player worldwide...'; lobbyStatus.style.color = '#fde047'; }
-      else if (msg.type === 'error') { lobbyStatus.textContent = msg.message; lobbyStatus.style.color = '#fb7185'; }
-      else if (msg.type === 'rematch_status') { document.getElementById('rematchStatus').textContent = msg.requestedBy === myTeam ? `Waiting for opponent (${msg.ready}/${msg.total})...` : `Opponent wants a rematch! Tap Play Again (${msg.ready}/${msg.total})!`; }
-      else if (msg.type === 'match_start') {
-        inMatch = true; myTeam = msg.teamId; mapId = msg.mapId; wind = msg.wind; myTools = msg.myTools; enemySecrets = msg.enemySecrets;
-        critters = []; projectiles = []; hazards = []; zones = []; popups = []; particles = [];
-        buildMapById(mapId); document.getElementById('inviteBox').classList.add('is-hidden'); document.getElementById('rematchStatus').textContent = '';
-        roomBadge.textContent = `${msg.mapName}`; document.getElementById('t0Label').textContent = myTeam === 0 ? 'YOU (MOSS)' : 'MOSSKINS'; document.getElementById('t1Label').textContent = myTeam === 1 ? 'YOU (EMBER)' : 'EMBERS';
-        lobbyOverlay.classList.add('is-hidden'); endOverlay.classList.add('is-hidden'); AudioFX.startMusic('normal'); updateTrackLabel(true); renderDock(); renderEnemySecrets();
-      } else if (msg.type === 'state') {
-        remainingTicks = msg.remainingTicks; wind = msg.wind; if (remainingTicks <= 900) AudioFX.setIntensity('clutch');
-        myTools = msg.myTools; enemySecrets = msg.enemySecrets; critters = msg.critters; projectiles = msg.projectiles; hazards = msg.hazards; zones = msg.zones;
-        document.getElementById('p0Score').textContent = msg.teams[0].exited; document.getElementById('p0Alive').textContent = msg.teams[0].alive; document.getElementById('p0Queue').textContent = msg.teams[0].queue;
-        document.getElementById('p1Score').textContent = msg.teams[1].exited; document.getElementById('p1Alive').textContent = msg.teams[1].alive; document.getElementById('p1Queue').textContent = msg.teams[1].queue;
-        const secs = Math.ceil(remainingTicks / 30); document.getElementById('timerDisplay').textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
-        const st = Math.round(Math.abs(wind) * 20), wb = document.getElementById('windBar'); document.getElementById('windText').textContent = st <= 1 ? 'CALM' : (wind > 0 ? `►${st}` : `◄${st}`);
-        const pct = Math.min(50, Math.abs(wind) * 38); wb.style.left = wind >= 0 ? '50%' : `${50 - pct}%`; wb.style.width = `${pct}%`;
-        for (const op of (msg.terrainOps || [])) { applyTerrainOp(op); if (op.op === 'stairs') AudioFX.stair(); else if (op.op === 'dig') AudioFX.dig(); }
-        for (const e of (msg.events || [])) {
-          if (e.type === 'boom') { AudioFX.boom(Boolean(e.rockBroken)); shake = Math.min(9, shake + 5.5); for (let k = 0; k < 16; k++) { const a = Math.random() * 6.28, sp = 1.5 + Math.random() * 3; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 26, color: k % 2 ? '#fb923c' : '#fef08a' }); } if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 }); }
-          else if (e.type === 'clink') { AudioFX.clink(); popups.push({ x: e.x, y: e.y, text: 'ROCK! BOMB IT', color: '#e2e8f0', life: 44 }); }
-          else if (e.type === 'launch') AudioFX.launch(); else if (e.type === 'freeze') AudioFX.freeze(); else if (e.type === 'exit') AudioFX.exit(e.team === myTeam);
-          else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); popups.push({ x: W / 2, y: 46, text: `ENEMY USED ${e.toolId.toUpperCase()}!`, color: '#fdba74', life: 64 }); }
-        }
-        renderDock(); renderEnemySecrets();
-      } else if (msg.type === 'match_end') {
-        inMatch = false; matchesPlayed++; AudioFX.setIntensity('lobby'); AudioFX.nextTrack(); updateTrackLabel(false);
-        const won = msg.winner === myTeam, draw = msg.winner === -1; if (!draw) AudioFX.fanfare(won);
-        document.getElementById('endTitle').textContent = draw ? 'Draw!' : won ? 'Victory!' : 'Defeat!';
-        document.getElementById('endTitle').style.color = draw ? '#fff' : won ? '#2dd4bf' : '#fb923c';
-        document.getElementById('endScore').textContent = `${msg.scores[0]}  vs  ${msg.scores[1]}`;
-        document.getElementById('endReason').textContent = msg.reason;
-        document.getElementById('endSecrets').textContent = `Mosskins secrets: ${msg.allSecrets[0].join(', ')} · Embers secrets: ${msg.allSecrets[1].join(', ')}`;
-        document.getElementById('adNotice').textContent = (!isPro && matchesPlayed >= 2 && matchesPlayed % 2 === 0) ? '📺 Between-match ad slot (skipped automatically for PRO players)' : '';
-        document.getElementById('rematchStatus').textContent = 'Play Again swaps sides & switches map!';
-        endOverlay.classList.remove('is-hidden');
-      }
-    };
+    try {
+      const url = Native.getServerWsUrl();
+      ws = new WebSocket(url);
+      ws.onopen = () => {
+        wsConnected = true; wsRetryMs = 2000;
+        const jc = new URLSearchParams(location.search).get('join');
+        if (jc && jc.length === 4) { document.getElementById('codeInput').value = jc.toUpperCase(); send({ type: 'join_room', code: jc.toUpperCase() }); }
+        else { lobbyStatus.textContent = 'Online! Play Solo AI, Global 1v1, or Invite a Friend.'; lobbyStatus.style.color = '#5eead4'; }
+      };
+      ws.onclose = () => {
+        wsConnected = false;
+        lobbyStatus.textContent = 'Solo AI ready offline · Reconnecting to Global 1v1...';
+        lobbyStatus.style.color = '#94a3b8';
+        setTimeout(connectWS, wsRetryMs);
+        wsRetryMs = Math.min(12000, wsRetryMs * 1.6);
+      };
+      ws.onerror = () => {};
+      ws.onmessage = (ev) => {
+        stopLocalSim();
+        try { handleMatchMessage(JSON.parse(ev.data)); } catch (_) {}
+      };
+    } catch (_) {
+      lobbyStatus.textContent = 'Solo AI ready offline!';
+    }
   }
 
   function findMyNearest(x, y, maxD = 34) { let best = null, bd2 = maxD * maxD; for (const c of critters) { if (c[1] !== myTeam) continue; const dx = c[2] - x, dy = (c[3] - 5) - y, d2 = dx * dx + dy * dy; if (d2 < bd2) { bd2 = d2; best = c; } } return best; }
@@ -405,7 +509,7 @@
 
   canvas.addEventListener('pointermove', (ev) => { const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.inside = true; const s = myTools[selectedSlot]; if (pointer.down && s) { if (s.id === 'dig' && pointer.anchor) { const dx = p.x - pointer.anchor[2], dy = p.y - (pointer.anchor[3] - 4); if (Math.hypot(dx, dy) > 4) pointer.digAngle = Math.atan2(dy, dx); } else if (s.id === 'mortar') calcMortar(); } });
   canvas.addEventListener('pointerdown', (ev) => {
-    if (!inMatch) return; canvas.setPointerCapture?.(ev.pointerId); const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.down = true; pointer.inside = true;
+    AudioFX.unlock(); if (!inMatch) return; canvas.setPointerCapture?.(ev.pointerId); const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.down = true; pointer.inside = true;
     const s = myTools[selectedSlot]; if (!s || s.count <= 0) { pointer.down = false; return; }
     if (s.id === 'dig') { const c = findMyNearest(p.x, p.y, 34); if (c) { pointer.anchor = c; pointer.digAngle = c[4] > 0 ? 0 : Math.PI; } else pointer.down = false; }
     else if (s.id === 'mortar') { pointer.anchor = findMyNearest(p.x, p.y, 54) || findMyFront(); calcMortar(); }
@@ -419,15 +523,81 @@
     pointer.down = false; pointer.anchor = null;
   });
 
+  function drawFullBleedBackdrop() {
+    const bk = currentMapDef?.biome || 'meadow', B = MAP_DATA.biomes[bk] || { sky:['#1d4ed8','#60a5fa','#fef3c7','#1e293b'], hazard:[248,86,26], hazardGlow:'rgba(249,115,22,0.55)', weather:'clouds' };
+    const vw = viewW, vh = viewH;
+    const grad = ctx.createLinearGradient(0, 0, 0, vh);
+    grad.addColorStop(0, B.sky[0]); grad.addColorStop(0.36, B.sky[1]); grad.addColorStop(0.64, B.sky[2]); grad.addColorStop(1, B.sky[3]);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, vw, vh);
+
+    if (bk === 'cyber') {
+      ctx.strokeStyle = 'rgba(34,211,238,0.16)'; ctx.lineWidth = 1;
+      for (let y = vh * 0.42; y < vh; y += 22) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(vw, y); ctx.stroke(); }
+      for (let x = -140; x <= vw + 140; x += 48) { ctx.beginPath(); ctx.moveTo(vw * 0.5 + (x - vw * 0.5) * 0.35, vh * 0.42); ctx.lineTo(x, vh); ctx.stroke(); }
+      const sg = ctx.createRadialGradient(vw * 0.5, vh * 0.36, 8, vw * 0.5, vh * 0.36, Math.min(vw, vh) * 0.28);
+      sg.addColorStop(0, 'rgba(232,121,249,0.52)'); sg.addColorStop(1, 'rgba(232,121,249,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(vw * 0.5, vh * 0.36, Math.min(vw, vh) * 0.28, 0, 6.28); ctx.fill();
+    } else if (bk === 'glacier') {
+      for (let k = 0; k < 2; k++) {
+        ctx.strokeStyle = k === 0 ? 'rgba(52,211,153,0.22)' : 'rgba(125,211,252,0.22)'; ctx.lineWidth = 20; ctx.beginPath();
+        for (let x = 0; x <= vw + 32; x += 32) { const y = vh * 0.16 + k * 26 + Math.sin(x * 0.012 + animTime + k) * 18; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+    } else if (bk === 'desert') {
+      ctx.fillStyle = 'rgba(254,243,199,0.52)'; ctx.beginPath(); ctx.arc(vw * 0.74, vh * 0.24, 38, 0, 6.28); ctx.fill();
+      ctx.fillStyle = 'rgba(120,53,15,0.28)'; ctx.fillRect(vw * 0.08, vh * 0.52, vw * 0.16, vh * 0.48); ctx.fillRect(vw * 0.38, vh * 0.45, vw * 0.18, vh * 0.55); ctx.fillRect(vw * 0.74, vh * 0.5, vw * 0.18, vh * 0.5);
+    } else if (bk === 'volcano') {
+      ctx.fillStyle = 'rgba(28,10,10,0.42)';
+      ctx.beginPath(); ctx.moveTo(0, vh); ctx.lineTo(vw * 0.14, vh * 0.44); ctx.lineTo(vw * 0.29, vh * 0.68); ctx.lineTo(vw * 0.5, vh * 0.3); ctx.lineTo(vw * 0.72, vh * 0.66); ctx.lineTo(vw * 0.88, vh * 0.41); ctx.lineTo(vw, vh); ctx.fill();
+    } else if (bk === 'crystal') {
+      ctx.fillStyle = 'rgba(245,208,254,0.35)'; ctx.beginPath(); ctx.arc(vw * 0.24, vh * 0.22, 28, 0, 6.28); ctx.fill();
+      ctx.fillStyle = 'rgba(88,28,135,0.32)';
+      for (let i = 0; i < 7; i++) { const sx = (i / 6) * vw; ctx.beginPath(); ctx.moveTo(sx - 26, vh); ctx.lineTo(sx, vh * (0.48 + (i % 2) * 0.12)); ctx.lineTo(sx + 26, vh); ctx.fill(); }
+    } else {
+      ctx.fillStyle = 'rgba(15,23,42,0.20)'; ctx.beginPath(); ctx.moveTo(0, vh);
+      for (let x = 0; x <= vw + 32; x += 32) ctx.lineTo(x, vh * 0.54 + Math.sin(x * 0.011 + mapId) * 32 + Math.cos(x * 0.025) * 14);
+      ctx.lineTo(vw, vh); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.26)';
+      for (let i = 0; i < 5; i++) { const cx = ((i * (vw / 4.2) + animTime * (14 + wind * 55)) % (vw + 140) + (vw + 140)) % (vw + 140) - 70, cy = vh * (0.14 + (i % 2) * 0.08); ctx.beginPath(); ctx.ellipse(cx, cy, 38, 11, 0, 0, 6.28); ctx.ellipse(cx + 20, cy - 4, 24, 9, 0, 0, 6.28); ctx.fill(); }
+    }
+
+    const hbY = viewOy + (H - 18) * viewScale, hazRgb = B.hazard || [248, 86, 26];
+    const fg = ctx.createLinearGradient(0, hbY - 16, 0, vh);
+    fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.55, B.hazardGlow || 'rgba(249,115,22,0.55)'); fg.addColorStop(1, B.hazardGlow || 'rgba(249,115,22,0.55)');
+    ctx.fillStyle = fg; ctx.fillRect(0, hbY - 16, vw, vh - (hbY - 16));
+    ctx.fillStyle = `rgb(${hazRgb[0]},${hazRgb[1]},${hazRgb[2]})`; ctx.fillRect(0, hbY + 2 * viewScale, vw, Math.max(0, vh - (hbY + 2 * viewScale)));
+
+    ctx.save();
+    for (const p of weatherParts) {
+      if (B.weather === 'snow') { p.x += wind * 2.2 * p.sp + Math.sin(animTime + p.ph) * 0.4; p.y += 0.9 * p.sp; }
+      else if (B.weather === 'ash') { p.x += wind * 1.8 * p.sp + Math.sin(animTime * 2 + p.ph) * 0.4; p.y -= 0.7 * p.sp; }
+      else if (B.weather === 'sand') { p.x += (wind * 5.2 + Math.sign(wind || 1) * 1.4) * p.sp; p.y += Math.sin(animTime * 3 + p.ph) * 0.35; }
+      else if (B.weather === 'sparks') { p.x += wind * 1.4; p.y -= 1.1 * p.sp; }
+      else if (B.weather === 'fireflies') { p.x += wind * 0.6 + Math.sin(animTime + p.ph) * 0.5; p.y += Math.cos(animTime * 0.8 + p.ph) * 0.35; }
+      else { p.x += wind * 4.5 * p.sp; }
+      if (p.x > W + 12) p.x = -12; if (p.x < -12) p.x = W + 12;
+      if (p.y > H + 12) p.y = -12; if (p.y < -12) p.y = H + 12;
+      const px = (p.x / W) * vw, py = (p.y / H) * vh;
+      if (B.weather === 'snow') { ctx.fillStyle = 'rgba(240,249,255,0.75)'; ctx.beginPath(); ctx.arc(px, py, p.r, 0, 6.28); ctx.fill(); }
+      else if (B.weather === 'ash') { ctx.fillStyle = p.r > 1.8 ? 'rgba(251,146,60,0.85)' : 'rgba(148,163,184,0.45)'; ctx.beginPath(); ctx.arc(px, py, p.r, 0, 6.28); ctx.fill(); }
+      else if (B.weather === 'sand') { ctx.strokeStyle = 'rgba(254,240,138,0.42)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.sign(wind || 1) * 16, py); ctx.stroke(); }
+      else if (B.weather === 'sparks') { ctx.fillStyle = p.ph > 3.14 ? 'rgba(34,211,238,0.78)' : 'rgba(232,121,249,0.78)'; ctx.fillRect(px, py, 2, 4); }
+      else if (B.weather === 'fireflies') { ctx.fillStyle = bk === 'crystal' ? 'rgba(249,168,212,0.82)' : 'rgba(254,240,138,0.82)'; ctx.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(animTime * 2 + p.ph)); ctx.beginPath(); ctx.arc(px, py, p.r, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1; }
+      else if (Math.abs(wind) > 0.08) { ctx.strokeStyle = 'rgba(224,242,254,0.28)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.sign(wind) * 16 * (0.4 + Math.abs(wind)), py); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+
   function drawLobbyBurrows() {
     if (inMatch) return;
     const t = animTime;
-    const drawMini = (x, y, team, dir, chute = false) => {
+    const drawMini = (x, y, team, dir, chute = false, pick = false) => {
       ctx.save();
       if (chute) { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 7, y - 15); ctx.lineTo(x, y - 5); ctx.moveTo(x + 7, y - 15); ctx.lineTo(x, y - 5); ctx.stroke(); ctx.fillStyle = team === 0 ? '#4ade80' : '#fb7185'; ctx.beginPath(); ctx.arc(x, y - 15, 8, Math.PI, 0); ctx.fill(); }
-      ctx.fillStyle = team === 0 ? '#14b8a6' : '#f97316'; ctx.beginPath(); ctx.arc(x, y - 5, 5, 0, 6.28); ctx.fill();
+      ctx.fillStyle = team === 0 ? '#14b8a6' : '#f97316'; ctx.strokeStyle = team === 0 ? '#0f766e' : '#c2410c'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(x, y - 5, 5, 0, 6.28); ctx.fill(); ctx.stroke();
       ctx.fillStyle = team === 0 ? '#86efac' : '#fde047'; ctx.beginPath(); ctx.arc(x + dir * 1.4, y - 10.5, 2.2, 0, 6.28); ctx.fill();
       ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + dir * 2, y - 5.4, 1.1, 0, 6.28); ctx.fill();
+      if (pick) { ctx.save(); ctx.translate(x + dir * 4, y - 6); ctx.rotate(Math.sin(t * 14) * 0.7); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dir * 6, -5); ctx.stroke(); ctx.restore(); }
       ctx.restore();
     };
     const burrows = [
@@ -440,7 +610,14 @@
       ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(8,13,24,0.72)'; ctx.lineWidth = 14;
       ctx.beginPath(); ctx.moveTo(b.pts[0][0], b.pts[0][1]); for (let i = 1; i <= idx; i++) ctx.lineTo(b.pts[i][0], b.pts[i][1]); ctx.lineTo(cx, cy); ctx.stroke();
       ctx.strokeStyle = b.col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
-      drawMini(cx, cy + 4, b.team, (b.pts[idx + 1][0] - b.pts[idx][0]) >= 0 ? 1 : -1, false);
+      drawMini(cx, cy + 4, b.team, (b.pts[idx + 1][0] - b.pts[idx][0]) >= 0 ? 1 : -1, false, true);
+    }
+    const mounds = [{ x: 66, y: 132, team: 0, ph: 0 }, { x: 118, y: 236, team: 0, ph: 1.9 }, { x: 574, y: 200, team: 1, ph: 0.9 }, { x: 526, y: 136, team: 1, ph: 2.8 }];
+    for (const m of mounds) {
+      const pop = Math.max(0, Math.sin(t * 2.2 + m.ph));
+      ctx.save(); ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 13, 4.2, 0, 0, 6.28); ctx.fill();
+      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 16, m.y - 24, 32, 24); ctx.clip(); drawMini(m.x, m.y + 8 - pop * 10, m.team, m.team === 0 ? 1 : -1); ctx.restore(); }
+      ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.arc(m.x, m.y + 3, 14, Math.PI, 0); ctx.fill(); ctx.restore();
     }
     for (let i = 0; i < 2; i++) drawMini((i === 0 ? 82 : 558) + Math.sin(t * 0.55 + i * 2) * 38, 56 + ((t * 16 + i * 95) % 180), i, i === 0 ? 1 : -1, true);
   }
@@ -448,18 +625,28 @@
   function draw() {
     animTime += 0.03;
     ctx.save(); ctx.scale(viewDpr, viewDpr);
-    const B = MAP_DATA.biomes[currentMapDef?.biome || 'meadow'] || { sky:['#1d4ed8','#60a5fa','#fef3c7','#1e293b'], hazard:[248,86,26], hazardGlow:'rgba(249,115,22,0.55)' };
-    const grad = ctx.createLinearGradient(0, 0, 0, viewH);
-    grad.addColorStop(0, B.sky[0]); grad.addColorStop(0.36, B.sky[1]); grad.addColorStop(0.64, B.sky[2]); grad.addColorStop(1, B.sky[3]);
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, viewW, viewH);
-    const hbY = viewOy + (H - 18) * viewScale;
-    const hazRgb = B.hazard || [248, 86, 26];
-    ctx.fillStyle = `rgb(${hazRgb[0]},${hazRgb[1]},${hazRgb[2]})`;
-    ctx.fillRect(0, hbY + 2 * viewScale, viewW, Math.max(0, viewH - (hbY + 2 * viewScale)));
+    drawFullBleedBackdrop();
 
     ctx.save(); ctx.translate(viewOx, viewOy); ctx.scale(viewScale, viewScale);
     if (shake > 0.2) { ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= 0.84; }
     ctx.drawImage(tCan, 0, 0);
+
+    // Biome hazard waves & vines
+    const B = MAP_DATA.biomes[currentMapDef?.biome || 'meadow'] || {};
+    if (currentMapDef?.vines) {
+      ctx.save(); ctx.strokeStyle = 'rgba(34,197,94,0.75)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < currentMapDef.vines.length; i++) {
+        const [vx, vy, vl] = currentMapDef.vines[i], sw = wind * 10 + Math.sin(animTime * 2 + i) * 2.5;
+        ctx.beginPath(); ctx.moveTo(vx, vy); ctx.quadraticCurveTo(vx + sw * 0.5, vy + vl * 0.55, vx + sw, vy + vl); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const waveCol = B.hazardType === 'icewater' ? '#e0f2fe' : B.hazardType === 'acid' ? '#bef264' : B.hazardType === 'plasma' ? '#f9a8d4' : '#fef08a';
+    ctx.fillStyle = waveCol;
+    for (const [hx, hy, hw] of (currentMapDef?.hazards || [[6, H - 22, W - 12, 16]])) {
+      for (let x = hx + 12; x < hx + hw - 10; x += 26) { ctx.beginPath(); ctx.ellipse(x + Math.sin(animTime * 3 + x) * 4, hy + 2 + Math.sin(animTime * 4 + x * 0.1) * 1.5, 5, 1.8, 0, 0, 6.28); ctx.fill(); }
+    }
+
     spawns.forEach((sp, tid) => { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = tid === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 2; roundRectPath(ctx, sp.x - 11, sp.y - 16, 22, 22, 5); ctx.fill(); ctx.stroke(); });
     goals.forEach((gl, tid) => { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = tid === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(gl.x, gl.y - 4, 12, Math.PI, 0); ctx.lineTo(gl.x + 12, gl.y + 10); ctx.lineTo(gl.x - 12, gl.y + 10); ctx.closePath(); ctx.fill(); ctx.stroke(); });
     for (const z of zones) { ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(z[0], z[1], z[2], 0, 6.28); ctx.fill(); ctx.stroke(); }
@@ -468,6 +655,7 @@
       const tid = c[1], x = c[2], y = c[3], dir = c[4];
       if (c[6] && c[5] === 1) { ctx.fillStyle = tid === 0 ? '#4ade80' : '#fb7185'; ctx.beginPath(); ctx.arc(x, y - 14, 7.5, Math.PI, 0); ctx.fill(); }
       ctx.fillStyle = tid === 0 ? '#14b8a6' : '#f97316'; ctx.beginPath(); ctx.arc(x, y - 5, 4.6, 0, 6.28); ctx.fill();
+      ctx.fillStyle = tid === 0 ? '#86efac' : '#fde047'; ctx.beginPath(); ctx.arc(x + dir * 1.4, y - 10, 2.0, 0, 6.28); ctx.fill();
       ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + dir * 1.8, y - 5.2, 1.0, 0, 6.28); ctx.fill();
       if (c[8] > 0) { ctx.fillStyle = 'rgba(125,211,252,0.52)'; ctx.fillRect(x - 6, y - 11, 12, 12); }
       if (c[7] > 0) { ctx.fillStyle = c[7] % 10 < 5 ? '#ef4444' : '#facc15'; ctx.beginPath(); ctx.arc(x, y - 15.5, 5.8, 0, 6.28); ctx.fill(); }
@@ -489,16 +677,34 @@
   document.getElementById('closeMapModalBtn').onclick = () => { AudioFX.click(); mapModal.classList.add('is-hidden'); };
   document.getElementById('openPaywallBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); showPaywall(); };
   document.getElementById('closePaywallBtn').onclick = () => { AudioFX.click(); paywallModal.classList.add('is-hidden'); };
-  document.getElementById('buyProBtn').onclick = () => { isPro = true; localStorage.setItem('burrowPro', '1'); AudioFX.unlockPro(); updateProUI(); paywallModal.classList.add('is-hidden'); };
-  document.getElementById('restoreProBtn').onclick = () => { AudioFX.click(); if (isPro) paywallModal.classList.add('is-hidden'); else document.getElementById('paywallReason').textContent = 'No prior purchase found (tap Unlock Pro Pack to preview all 22 maps).'; };
+  document.getElementById('buyProBtn').onclick = async () => {
+    AudioFX.unlock(); AudioFX.click();
+    const ok = await Native.purchasePro();
+    if (ok) { AudioFX.unlockPro(); paywallModal.classList.add('is-hidden'); }
+  };
+  document.getElementById('restoreProBtn').onclick = async () => {
+    AudioFX.click();
+    const ok = await Native.restorePurchases();
+    if (ok) paywallModal.classList.add('is-hidden');
+    else document.getElementById('paywallReason').textContent = 'No prior purchase found on this store account.';
+  };
   document.getElementById('nextSongBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic(inMatch ? 'normal' : 'lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
   document.getElementById('cycleTrackLobbyBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic('lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
-  document.getElementById('quickBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'quick_match', mapId: selectedMapChoice, isPro }); };
-  document.getElementById('createRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
-  document.getElementById('joinRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
-  document.getElementById('soloBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'solo_ai', mapId: selectedMapChoice, isPro }); };
-  document.getElementById('rematchBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); send({ type: 'rematch' }); };
-  document.getElementById('backLobbyBtn').onclick = () => { AudioFX.click(); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); };
+  document.getElementById('soloBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); startOfflineSolo(selectedMapChoice); };
+  document.getElementById('quickBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); send({ type: 'quick_match', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('createRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('joinRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
+  document.getElementById('rematchBtn').onclick = () => {
+    AudioFX.unlock(); AudioFX.click();
+    if (localSim || !wsConnected) {
+      const pool = isPro ? MAP_DATA.maps : MAP_DATA.maps.filter(m => !m.premium);
+      const curIdx = pool.findIndex(m => m.id === mapId);
+      const nextId = pool[(curIdx + 1) % pool.length].id;
+      selectedMapChoice = nextId; document.getElementById('selectedMapLabel').textContent = MAP_DATA.maps[nextId].name;
+      startOfflineSolo(nextId);
+    } else send({ type: 'rematch' });
+  };
+  document.getElementById('backLobbyBtn').onclick = () => { AudioFX.click(); stopLocalSim(); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); };
   document.getElementById('lobbyBtn').onclick = () => { AudioFX.click(); lobbyOverlay.classList.toggle('is-hidden'); };
   document.getElementById('copyInviteBtn').onclick = async () => {
     AudioFX.click(); const url = `${location.origin}${location.pathname}?join=${currentInviteCode}`;
@@ -513,16 +719,11 @@
     const vw = Math.floor(vv ? Math.min(window.innerWidth || vv.width, vv.width) : (window.innerWidth || 0));
     const vh = Math.floor(vv ? Math.min(window.innerHeight || vv.height, vv.height) : (window.innerHeight || 0));
     if (vh >= 220 && vw >= 280) {
-      appShell.style.height = `${vh}px`;
-      canvas.style.width = `${vw}px`;
-      canvas.style.height = `${vh}px`;
+      appShell.style.height = `${vh}px`; canvas.style.width = `${vw}px`; canvas.style.height = `${vh}px`;
       viewDpr = Math.min(2, window.devicePixelRatio || 1.5);
-      canvas.width = Math.max(640, Math.round(vw * viewDpr));
-      canvas.height = Math.max(320, Math.round(vh * viewDpr));
-      viewW = vw; viewH = vh;
-      viewScale = Math.min(vw / W, vh / H);
-      viewOx = (vw - W * viewScale) * 0.5;
-      viewOy = (vh - H * viewScale) * 0.5;
+      canvas.width = Math.max(640, Math.round(vw * viewDpr)); canvas.height = Math.max(320, Math.round(vh * viewDpr));
+      viewW = vw; viewH = vh; viewScale = Math.min(vw / W, vh / H);
+      viewOx = (vw - W * viewScale) * 0.5; viewOy = (vh - H * viewScale) * 0.5;
     } else {
       appShell.style.height = 'auto'; canvas.style.width = '100%'; canvas.style.height = 'auto';
       viewDpr = 2; canvas.width = W * 2; canvas.height = H * 2;
@@ -534,7 +735,11 @@
   window.addEventListener('orientationchange', () => setTimeout(fitLandscapeLayout, 150));
   document.addEventListener('fullscreenchange', () => setTimeout(fitLandscapeLayout, 80));
 
-  fetch('./maps.json').then(r => r.json()).then((data) => { MAP_DATA = data; buildMapById(0); updateProUI(); updateTrackLabel(false); fitLandscapeLayout(); setTimeout(fitLandscapeLayout, 150); connectWS(); requestAnimationFrame(draw); });
+  fetch('./maps.json').then(r => r.json()).then((data) => {
+    MAP_DATA = data; buildMapById(0); updateProUI(); updateTrackLabel(false);
+    fitLandscapeLayout(); setTimeout(fitLandscapeLayout, 150);
+    connectWS(); requestAnimationFrame(draw);
+  });
 </script>
 </body>
 </html>
