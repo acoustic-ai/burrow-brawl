@@ -12,7 +12,14 @@ const WEB_DIR = path.resolve(__dirname, '../client-web');
 const PORT = Number(process.env.PORT || 8080);
 
 const rooms = new Map(); // code -> Room
-let quickMatchWaiting = null; // { client, mapId, isPro }
+let quickMatchWaiting = null; // { client, mapId, isPro, timer }
+const QUICK_MATCH_BOT_MS = Number(process.env.QUICK_MATCH_BOT_MS || 8000);
+const QUICK_BOT_PACE = Number(process.env.QUICK_BOT_PACE || 1.45);
+
+function clearQuickMatchWaiting() {
+  if (quickMatchWaiting && quickMatchWaiting.timer) clearTimeout(quickMatchWaiting.timer);
+  quickMatchWaiting = null;
+}
 
 function genRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -32,11 +39,13 @@ function validateRequestedMap(mapId, isPro) {
 }
 
 class Room {
-  constructor(code, mapId = 0, isSoloAI = false, hostPro = false) {
+  constructor(code, mapId = 0, isSoloAI = false, hostPro = false, opts = {}) {
     this.code = code;
     this.mapId = mapId;
     this.isSoloAI = isSoloAI;
     this.hostPro = hostPro;
+    this.aiPace = opts.aiPace || 1;
+    this.quickBot = Boolean(opts.quickBot);
     this.players = [null, null];
     this.sim = null;
     this.interval = null;
@@ -53,12 +62,12 @@ class Room {
     this.stopLoop();
     this.mapId = mapId;
     this.rematchVotes.clear();
-    this.sim = new BurrowSim(this.mapId, { aiTeam: this.isSoloAI ? 1 : -1 });
+    this.sim = new BurrowSim(this.mapId, { aiTeam: this.isSoloAI ? 1 : -1, aiPace: this.aiPace });
 
     for (let tid = 0; tid < 2; tid++) {
       const p = this.players[tid];
       if (p && p.readyState === 1) {
-        p.sendJSON({ ...this.sim.getMatchStartFor(tid), roomCode: this.code });
+        p.sendJSON({ ...this.sim.getMatchStartFor(tid), roomCode: this.code, vsBot: this.isSoloAI, quickBot: this.quickBot });
       }
     }
 
@@ -108,7 +117,7 @@ class Room {
 }
 
 function leaveCurrentRoom(client) {
-  if (quickMatchWaiting && quickMatchWaiting.client === client) quickMatchWaiting = null;
+  if (quickMatchWaiting && quickMatchWaiting.client === client) clearQuickMatchWaiting();
   const room = client._room;
   if (!room) return;
   const tid = client._teamId;
@@ -201,7 +210,7 @@ attachWebSocketServer(server, (client) => {
       leaveCurrentRoom(client);
       if (quickMatchWaiting && quickMatchWaiting.client.readyState === 1) {
         const host = quickMatchWaiting;
-        quickMatchWaiting = null;
+        clearQuickMatchWaiting();
         const code = genRoomCode();
         const room = new Room(code, host.mapId, false, host.isPro || Boolean(msg.isPro));
         room.players[0] = host.client;
@@ -211,10 +220,25 @@ attachWebSocketServer(server, (client) => {
         rooms.set(code, room);
         room.startMatch(room.mapId);
       } else {
-        quickMatchWaiting = { client, mapId: check.id, isPro: Boolean(msg.isPro) };
-        client.sendJSON({ type: 'waiting_quick_match' });
+        clearQuickMatchWaiting();
+        const entry = { client, mapId: check.id, isPro: Boolean(msg.isPro), timer: null };
+        entry.timer = setTimeout(() => {
+          if (quickMatchWaiting !== entry) return;
+          quickMatchWaiting = null;
+          if (client.readyState !== 1 || client._room) return;
+          // Nobody else online right now: quietly start vs a human-paced bot (Quick Match only).
+          const code = genRoomCode();
+          const room = new Room(code, entry.mapId, true, entry.isPro, { aiPace: QUICK_BOT_PACE, quickBot: true });
+          room.players[0] = client;
+          client._room = room; client._teamId = 0;
+          rooms.set(code, room);
+          room.startMatch(room.mapId);
+        }, QUICK_MATCH_BOT_MS);
+        quickMatchWaiting = entry;
+        client.sendJSON({ type: 'waiting_quick_match', botFallbackMs: QUICK_MATCH_BOT_MS });
       }
       return;
+
     }
 
     if (msg.type === 'solo_ai') {

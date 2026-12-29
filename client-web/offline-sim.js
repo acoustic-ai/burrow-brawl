@@ -76,8 +76,9 @@ function fillRock(grid, cx, cy, r, onlyDirt) {
 }
 
 export class LocalBurrowSim {
-  constructor(mapData, mapId = 0) {
+  constructor(mapData, mapId = 0, options = {}) {
     this.mapData = mapData;
+    this.aiPace = Math.max(0.5, Number(options.aiPace) || 1);
     const maps = mapData.maps || [];
     this.mapId = ((mapId | 0) % maps.length + maps.length) % maps.length;
     this.map = maps[this.mapId];
@@ -304,6 +305,11 @@ export class LocalBurrowSim {
 
   stepAI() {
     const ai = this.teams[1]; ai.aiCooldown--; if (ai.aiCooldown > 0) return;
+    this.decideAI(ai);
+    if (this.aiPace !== 1 && ai.aiCooldown > 0) ai.aiCooldown = Math.round(ai.aiCooldown * this.aiPace * (0.75 + Math.random() * 0.6));
+  }
+
+  decideAI(ai) {
     const mine = this.critters.filter(c => c.team === 1 && c.state !== 'dead' && c.state !== 'exited');
     const foes = this.critters.filter(c => c.team === 0 && c.state !== 'dead' && c.state !== 'exited');
     if (mine.length < 2) { ai.aiCooldown = 45; return; }

@@ -199,6 +199,8 @@
   import { createBurrowAudio } from './audio.js';
   import { LocalBurrowSim } from './offline-sim.js';
   import { createNativeBridge } from './native-bridge.js';
+  import { createCritterSprites } from './sprites.js';
+  const Sprites = createCritterSprites(document);
 
   const AudioFX = createBurrowAudio();
   const W = 640, H = 320;
@@ -402,15 +404,17 @@
       currentInviteCode = msg.code; document.getElementById('inviteCodeBig').textContent = msg.code;
       document.getElementById('inviteBox').classList.remove('is-hidden');
       lobbyStatus.textContent = `Room ${msg.code} open! Share link or code with your friend.`; lobbyStatus.style.color = '#fde047';
-    } else if (msg.type === 'waiting_quick_match') { lobbyStatus.textContent = 'Finding opponent worldwide...'; lobbyStatus.style.color = '#7dd3fc'; }
-    else if (msg.type === 'error' || msg.type === 'opponent_left') { lobbyStatus.textContent = msg.message; lobbyStatus.style.color = '#fb7185'; }
+    } else if (msg.type === 'waiting_quick_match') { if (!quickDotsTimer) showQuickSearching(); }
+    else if (msg.type === 'error' || msg.type === 'opponent_left') { stopQuickSearching(); lobbyStatus.textContent = msg.message; lobbyStatus.style.color = '#fb7185'; }
     else if (msg.type === 'rematch_status') { document.getElementById('rematchStatus').textContent = `Play Again ready (${msg.ready}/${msg.total}) — waiting on opponent...`; }
     else if (msg.type === 'match_start') {
+      cancelQuickWait();
+      quickBotMatch = Boolean(msg.quickBot) || Boolean(localSim && localQuickBot); vsBotMatch = Boolean(msg.vsBot);
       inMatch = true; myTeam = msg.teamId; mapId = msg.mapId; spawns = msg.spawns; goals = msg.goals; wind = msg.wind;
       myTools = msg.myTools; enemySecrets = msg.enemySecrets; critters = []; projectiles = []; hazards = []; zones = [];
       buildMapById(mapId);
       document.getElementById('t0Label').textContent = myTeam === 0 ? 'YOU · MOSSKINS' : 'MOSSKINS';
-      document.getElementById('t1Label').textContent = myTeam === 1 ? 'YOU · EMBERS' : (localSim ? 'EMBERS · AI' : 'EMBERS');
+      document.getElementById('t1Label').textContent = myTeam === 1 ? 'YOU · EMBERS' : ((localSim || msg.vsBot) && !quickBotMatch ? 'EMBERS · AI' : 'EMBERS');
       roomBadge.textContent = `${msg.roomCode || 'LIVE'} · ${msg.mapName}`;
       lobbyOverlay.classList.add('is-hidden'); endOverlay.classList.add('is-hidden');
       AudioFX.startMusic('normal'); updateTrackLabel(true); renderDock(); renderEnemySecrets();
@@ -424,7 +428,7 @@
       const pct = Math.min(50, Math.abs(wind) * 38); wb.style.left = wind >= 0 ? '50%' : `${50 - pct}%`; wb.style.width = `${pct}%`;
       for (const op of (msg.terrainOps || [])) { applyTerrainOp(op); if (op.op === 'stairs') AudioFX.stair(); else if (op.op === 'dig') AudioFX.dig(); }
       for (const e of (msg.events || [])) {
-        if (e.type === 'boom') { AudioFX.boom(Boolean(e.rockBroken)); shake = Math.min(9, shake + 5.5); for (let k = 0; k < 16; k++) { const a = Math.random() * 6.28, sp = 1.5 + Math.random() * 3; particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 26, color: k % 2 ? '#fb923c' : '#fef08a' }); } if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 }); }
+        if (e.type === 'boom') { AudioFX.boom(Boolean(e.rockBroken)); shake = Math.min(9, shake + 5.5); Sprites.spawnExplosion(particles, e.x, e.y, Boolean(e.rockBroken)); if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 }); }
         else if (e.type === 'clink') { AudioFX.clink(); popups.push({ x: e.x, y: e.y, text: 'ROCK! BOMB IT', color: '#e2e8f0', life: 44 }); }
         else if (e.type === 'launch') AudioFX.launch(); else if (e.type === 'freeze') AudioFX.freeze(); else if (e.type === 'exit') AudioFX.exit(e.team === myTeam);
         else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); popups.push({ x: W / 2, y: 46, text: `ENEMY USED ${e.toolId.toUpperCase()}!`, color: '#fdba74', life: 64 }); }
@@ -439,17 +443,29 @@
       document.getElementById('endReason').textContent = msg.reason;
       document.getElementById('endSecrets').textContent = `Mosskins secrets: ${msg.allSecrets[0].join(', ')} · Embers secrets: ${msg.allSecrets[1].join(', ')}`;
       document.getElementById('adNotice').textContent = isPro ? '👑 Ad-Free PRO Active' : '';
-      document.getElementById('rematchStatus').textContent = localSim ? 'Play Again jumps straight to the next arena!' : 'Play Again swaps sides & switches map!';
+      document.getElementById('rematchStatus').textContent = quickBotMatch ? 'No rivals were online, so a Burrow Bot stepped in — Play Again for another round!' : (localSim || vsBotMatch) ? 'Play Again jumps straight to the next arena!' : 'Play Again swaps sides & switches map!';
       endOverlay.classList.remove('is-hidden');
       Native.onMatchCompleted();
     }
   }
 
-  function startOfflineSolo(startMapId) {
+  const QUICK_MATCH_BOT_MS = 8000;
+  let quickWaitTimer = null, quickDotsTimer = null, localQuickBot = false, quickBotMatch = false, vsBotMatch = false;
+  function showQuickSearching() {
+    let n = 0, t0 = Date.now();
+    clearInterval(quickDotsTimer);
+    const tickDots = () => { n = (n + 1) % 4; const secs = Math.floor((Date.now() - t0) / 1000); lobbyStatus.textContent = `Finding opponent worldwide${'.'.repeat(n)}${' '.repeat(3 - n)} ${secs}s`; lobbyStatus.style.color = '#7dd3fc'; };
+    tickDots(); quickDotsTimer = setInterval(tickDots, 450);
+  }
+  function stopQuickSearching() { clearInterval(quickDotsTimer); quickDotsTimer = null; }
+  function cancelQuickWait() { if (quickWaitTimer) { clearTimeout(quickWaitTimer); quickWaitTimer = null; } stopQuickSearching(); }
+
+  function startOfflineSolo(startMapId, opts = {}) {
     const def = MAP_DATA.maps[startMapId] || MAP_DATA.maps[0];
     if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
     stopLocalSim();
-    localSim = new LocalBurrowSim(MAP_DATA, startMapId);
+    localQuickBot = Boolean(opts.quickBot);
+    localSim = new LocalBurrowSim(MAP_DATA, startMapId, { aiPace: localQuickBot ? 1.45 : 1 });
     handleMatchMessage(localSim.getMatchStart());
     let snap = 0;
     localLoop = setInterval(() => {
@@ -591,14 +607,8 @@
   function drawLobbyBurrows() {
     if (inMatch) return;
     const t = animTime;
-    const drawMini = (x, y, team, dir, chute = false, pick = false) => {
-      ctx.save();
-      if (chute) { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 7, y - 15); ctx.lineTo(x, y - 5); ctx.moveTo(x + 7, y - 15); ctx.lineTo(x, y - 5); ctx.stroke(); ctx.fillStyle = team === 0 ? '#4ade80' : '#fb7185'; ctx.beginPath(); ctx.arc(x, y - 15, 8, Math.PI, 0); ctx.fill(); }
-      ctx.fillStyle = team === 0 ? '#14b8a6' : '#f97316'; ctx.strokeStyle = team === 0 ? '#0f766e' : '#c2410c'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(x, y - 5, 5, 0, 6.28); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = team === 0 ? '#86efac' : '#fde047'; ctx.beginPath(); ctx.arc(x + dir * 1.4, y - 10.5, 2.2, 0, 6.28); ctx.fill();
-      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + dir * 2, y - 5.4, 1.1, 0, 6.28); ctx.fill();
-      if (pick) { ctx.save(); ctx.translate(x + dir * 4, y - 6); ctx.rotate(Math.sin(t * 14) * 0.7); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dir * 6, -5); ctx.stroke(); ctx.restore(); }
-      ctx.restore();
+    const drawMini = (x, y, team, dir, chute = false, pick = false, cheer = false) => {
+      Sprites.drawCritter(ctx, team, x, y, dir, cheer ? 'cheer' : pick ? 'dig' : chute ? 'fall' : 'walk', t * 0.55, { id: team * 5 + (pick ? 2 : 0), hasChute: chute, scale: 1.25 });
     };
     const burrows = [
       { team: 0, pts: [[38, 146], [84, 158], [122, 186], [76, 220]], col: '#2dd4bf' },
@@ -616,7 +626,7 @@
     for (const m of mounds) {
       const pop = Math.max(0, Math.sin(t * 2.2 + m.ph));
       ctx.save(); ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 13, 4.2, 0, 0, 6.28); ctx.fill();
-      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 16, m.y - 24, 32, 24); ctx.clip(); drawMini(m.x, m.y + 8 - pop * 10, m.team, m.team === 0 ? 1 : -1); ctx.restore(); }
+      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 16, m.y - 30, 32, 30); ctx.clip(); drawMini(m.x, m.y + 10 - pop * 16, m.team, m.team === 0 ? 1 : -1, false, false, true); ctx.restore(); }
       ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.arc(m.x, m.y + 3, 14, Math.PI, 0); ctx.fill(); ctx.restore();
     }
     for (let i = 0; i < 2; i++) drawMini((i === 0 ? 82 : 558) + Math.sin(t * 0.55 + i * 2) * 38, 56 + ((t * 16 + i * 95) % 180), i, i === 0 ? 1 : -1, true);
@@ -652,13 +662,9 @@
     for (const z of zones) { ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(z[0], z[1], z[2], 0, 6.28); ctx.fill(); ctx.stroke(); }
     for (const h of hazards) { ctx.fillStyle = h[0] === 0 ? '#5eead4' : '#a78bfa'; ctx.beginPath(); ctx.arc(h[2], h[3] - 2, 4.5, Math.PI, 0); ctx.fill(); }
     for (const c of critters) {
-      const tid = c[1], x = c[2], y = c[3], dir = c[4];
-      if (c[6] && c[5] === 1) { ctx.fillStyle = tid === 0 ? '#4ade80' : '#fb7185'; ctx.beginPath(); ctx.arc(x, y - 14, 7.5, Math.PI, 0); ctx.fill(); }
-      ctx.fillStyle = tid === 0 ? '#14b8a6' : '#f97316'; ctx.beginPath(); ctx.arc(x, y - 5, 4.6, 0, 6.28); ctx.fill();
-      ctx.fillStyle = tid === 0 ? '#86efac' : '#fde047'; ctx.beginPath(); ctx.arc(x + dir * 1.4, y - 10, 2.0, 0, 6.28); ctx.fill();
-      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + dir * 1.8, y - 5.2, 1.0, 0, 6.28); ctx.fill();
-      if (c[8] > 0) { ctx.fillStyle = 'rgba(125,211,252,0.52)'; ctx.fillRect(x - 6, y - 11, 12, 12); }
-      if (c[7] > 0) { ctx.fillStyle = c[7] % 10 < 5 ? '#ef4444' : '#facc15'; ctx.beginPath(); ctx.arc(x, y - 15.5, 5.8, 0, 6.28); ctx.fill(); }
+      // c = [id, team, x, y, dir, stateCode, hasChute, bombTimer, frozenTimer]
+      ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fillRect(Math.round(c[2] - 4), Math.round(c[3]), 8, 2);
+      Sprites.drawCritter(ctx, c[1], c[2], c[3], c[4], c[5], animTime * 0.555, { id: c[0], hasChute: c[6], bombTimer: c[7], frozenTimer: c[8] });
     }
     drawLobbyBurrows();
     for (const p of projectiles) { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = p[0] === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(p[1], p[2], 4.6, 0, 6.28); ctx.fill(); ctx.stroke(); }
@@ -667,7 +673,7 @@
       if (s.id === 'dig' && pointer.anchor) { const ax = pointer.anchor[2], ay = pointer.anchor[3] - 4; ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(pointer.digAngle) * 30, ay + Math.sin(pointer.digAngle) * 30); ctx.stroke(); }
       else if (s.id === 'mortar') { const sx = pointer.anchor ? pointer.anchor[2] : spawns[myTeam].x, sy = pointer.anchor ? pointer.anchor[3] - 6 : spawns[myTeam].y; let simX = sx, simY = sy, svx = pointer.mvx, svy = pointer.mvy; for (let k = 0; k < 36; k++) { svy += 0.19; svx += wind * 0.068; simX += svx; simY += svy; if (k % 2 === 0) { ctx.fillStyle = `rgba(254,240,138,${1 - k / 38})`; ctx.beginPath(); ctx.arc(simX, simY, 2.2, 0, 6.28); ctx.fill(); } } }
     }
-    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--; ctx.globalAlpha = Math.max(0, p.life / 26); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, 6.28); ctx.fill(); if (p.life <= 0) particles.splice(i, 1); }
+    Sprites.drawParticles(ctx, particles);
     ctx.globalAlpha = 1; ctx.textAlign = 'center';
     for (let i = popups.length - 1; i >= 0; i--) { const pop = popups[i]; pop.y -= 0.4; pop.life--; ctx.font = 'bold 9.5px sans-serif'; ctx.strokeStyle = 'rgba(8,13,24,0.9)'; ctx.lineWidth = 3; ctx.strokeText(pop.text, pop.x, pop.y); ctx.fillStyle = pop.color; ctx.fillText(pop.text, pop.x, pop.y); if (pop.life <= 0) popups.splice(i, 1); }
     ctx.restore(); ctx.restore(); requestAnimationFrame(draw);
@@ -690,10 +696,19 @@
   };
   document.getElementById('nextSongBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic(inMatch ? 'normal' : 'lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
   document.getElementById('cycleTrackLobbyBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic('lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
-  document.getElementById('soloBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); startOfflineSolo(selectedMapChoice); };
-  document.getElementById('quickBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); send({ type: 'quick_match', mapId: selectedMapChoice, isPro }); };
-  document.getElementById('createRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
-  document.getElementById('joinRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
+  document.getElementById('soloBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); cancelQuickWait(); startOfflineSolo(selectedMapChoice); };
+  document.getElementById('quickBtn').onclick = () => {
+    AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait();
+    const def = MAP_DATA.maps[selectedMapChoice];
+    if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
+    showQuickSearching();
+    if (ws && ws.readyState === 1) { send({ type: 'quick_match', mapId: selectedMapChoice, isPro }); return; }
+    // Server unreachable: after the same 8s search window, a Burrow Bot steps in offline.
+    const chosen = selectedMapChoice;
+    quickWaitTimer = setTimeout(() => { quickWaitTimer = null; stopQuickSearching(); startOfflineSolo(chosen, { quickBot: true }); }, QUICK_MATCH_BOT_MS);
+  };
+  document.getElementById('createRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('joinRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
   document.getElementById('rematchBtn').onclick = () => {
     AudioFX.unlock(); AudioFX.click();
     if (localSim || !wsConnected) {
@@ -701,7 +716,7 @@
       const curIdx = pool.findIndex(m => m.id === mapId);
       const nextId = pool[(curIdx + 1) % pool.length].id;
       selectedMapChoice = nextId; document.getElementById('selectedMapLabel').textContent = MAP_DATA.maps[nextId].name;
-      startOfflineSolo(nextId);
+      startOfflineSolo(nextId, { quickBot: localQuickBot });
     } else send({ type: 'rematch' });
   };
   document.getElementById('backLobbyBtn').onclick = () => { AudioFX.click(); stopLocalSim(); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); };

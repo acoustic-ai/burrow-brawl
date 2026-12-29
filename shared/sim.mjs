@@ -46,6 +46,8 @@ export class BurrowSim {
     this.map = MAPS[this.mapId];
     this.biome = BIOMES[this.map.biome] || BIOMES.meadow;
     this.aiTeam = options.aiTeam ?? -1;
+    // aiPace > 1 slows the bot down with human-like reaction jitter (Quick Match fallback opponent).
+    this.aiPace = Math.max(0.5, Number(options.aiPace) || 1);
     this.grid = new Uint8Array(W * H);
     buildMapGrid(this.grid, this.map, W, H, { EMPTY, DIRT, ROCK, STEEL, HAZARD });
 
@@ -327,6 +329,13 @@ export class BurrowSim {
     const ai = this.teams[this.aiTeam];
     ai.aiCooldown--;
     if (ai.aiCooldown > 0) return;
+    this.decideAI(ai);
+    if (this.aiPace !== 1 && ai.aiCooldown > 0) {
+      ai.aiCooldown = Math.round(ai.aiCooldown * this.aiPace * (0.75 + Math.random() * 0.6));
+    }
+  }
+
+  decideAI(ai) {
 
     const myCritters = this.critters.filter(c => c.team === this.aiTeam && c.state !== 'dead' && c.state !== 'exited');
     const enemyCritters = this.critters.filter(c => c.team !== this.aiTeam && c.state !== 'dead' && c.state !== 'exited');
