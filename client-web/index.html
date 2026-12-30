@@ -9,14 +9,14 @@
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/png" href="/icon-192.png" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <title>Burrow Brawl — Portrait 1v1</title>
+  <title>Burrow Brawl — Global 1v1 Landscape</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body { margin: 0; padding: 0; width: 100%; background: #060b16; color: #f8fafc; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     #appShell { position: relative; width: 100%; margin: 0 auto; display: flex; flex-direction: column; background: #060b16; overflow: hidden; }
     #appShell:fullscreen, #appShell:-webkit-full-screen { width: 100%; height: 100%; background: #04070e; }
     #stage { position: relative; width: 100%; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    #gameCanvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 640; touch-action: none; cursor: crosshair; }
+    #gameCanvas { display: block; width: 100%; height: auto; aspect-ratio: 640 / 320; touch-action: none; cursor: crosshair; }
     .glass { background: rgba(10,16,30,0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(148,163,184,0.28); }
     .glass-strong { background: rgba(10,16,30,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(148,163,184,0.34); }
     .top-bar { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; pointer-events: none; z-index: 22; }
@@ -25,10 +25,10 @@
     .float-controls { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 36px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; z-index: 20; }
     .btn-row { display: flex; align-items: center; gap: 4px; pointer-events: auto; flex-wrap: wrap; }
     .hud-btn { border-radius: 9px; padding: 4px 8px; font-size: 11px; line-height: 1.15; font-weight: 700; color: #f1f5f9; cursor: pointer; white-space: nowrap; }
-    .dock-wrap { position: absolute; bottom: max(6px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(410px, calc(100% - max(12px, env(safe-area-inset-left) + env(safe-area-inset-right)))); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 25; }
+    .dock-wrap { position: absolute; bottom: max(6px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(620px, calc(100% - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right)))); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 25; }
     #toolHint { font-size: 10px; font-weight: 600; color: #e2e8f0; padding: 2px 10px; border-radius: 999px; background: rgba(10,16,30,0.72); border: 1px solid rgba(148,163,184,0.24); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     #toolDock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; width: 100%; padding: 5px; border-radius: 16px; pointer-events: auto; background: rgba(8,13,24,0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(148,163,184,0.32); box-shadow: 0 8px 26px rgba(0,0,0,0.5); }
-    .tool-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 11px; border: 1px solid rgba(148,163,184,0.34); background: rgba(15,23,42,0.82); padding: 5px 3px; cursor: pointer; color: #f8fafc; min-width: 0; }
+    .tool-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 11px; border: 1px solid rgba(148,163,184,0.34); background: rgba(15,23,42,0.78); padding: 6px 6px; cursor: pointer; color: #f8fafc; min-width: 0; }
     .tool-active { border-color: #2dd4bf !important; background: rgba(20,184,166,0.34) !important; box-shadow: 0 0 0 2px rgba(45,212,191,0.6); }
     .tool-secret { border-color: rgba(251,191,36,0.6); background: linear-gradient(180deg, rgba(251,191,36,0.22), rgba(15,23,42,0.78)); }
     .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; z-index: 32; overflow-y: auto; }
@@ -39,8 +39,8 @@
     .pro-btn { width: 100%; padding: 8px; border: none; border-radius: 12px; font-weight: 900; font-size: 11.5px; cursor: pointer; background: linear-gradient(135deg,#f59e0b,#fde047); color: #1e1b0b; }
     .sec-btn { padding: 7px 10px; border: 1px solid rgba(148,163,184,0.4); border-radius: 10px; font-weight: 700; font-size: 11px; cursor: pointer; background: rgba(30,41,59,0.85); color: #f8fafc; }
     .map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 6px; max-height: 200px; overflow-y: auto; padding-right: 4px; text-align: left; }
-    @media (max-width: 440px) {
-      #toolHint { font-size: 9.5px; padding: 2px 8px; }
+    @media (max-width: 720px), (max-height: 480px) {
+      #toolHint { display: none; }
       .score-pill { padding: 3px 8px; border-radius: 10px; }
       .center-pill { padding: 3px 9px; gap: 7px; border-radius: 10px; }
       .float-controls { top: calc(max(5px, env(safe-area-inset-top)) + 32px); }
@@ -48,7 +48,9 @@
       #toolDock { padding: 4px; gap: 4px; border-radius: 14px; }
       .tool-btn { padding: 4px 4px; gap: 3px; border-radius: 9px; }
     }
-    #rotateOverlay { position: fixed; inset: 0; z-index: 999; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; background: radial-gradient(circle at 50% 45%, #13223e, #060b16); color: #f8fafc; }
+    @keyframes tiltPhone { 0%, 20% { transform: rotate(0deg); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+    .tilt-phone { display: inline-block; font-size: 46px; animation: tiltPhone 2.4s ease-in-out infinite; }
+    #rotateOverlay { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; background: radial-gradient(circle at 50% 45%, #13223e, #060b16); color: #f8fafc; }
     #rotateOverlay.is-shown { display: flex; }
     @keyframes peekLeft { 0%, 100% { transform: translateY(10px) rotate(-4deg); } 35%, 65% { transform: translateY(-2px) rotate(4deg); } }
     @keyframes peekRight { 0%, 100% { transform: translateY(-2px) rotate(4deg); } 45%, 75% { transform: translateY(10px) rotate(-4deg); } }
@@ -59,7 +61,7 @@
 <body>
 <div id="appShell">
   <div id="stage">
-    <canvas id="gameCanvas" width="720" height="1280"></canvas>
+    <canvas id="gameCanvas" width="1280" height="640"></canvas>
 
     <div class="top-bar">
       <div style="display:flex;justify-content:flex-start;min-width:0;">
@@ -103,7 +105,7 @@
 
     <!-- Animated Burrows Lobby Overlay -->
     <div id="lobbyOverlay" class="overlay" style="background:radial-gradient(circle at 50% 48%, rgba(6,11,22,0.28), rgba(6,11,22,0.7));">
-      <div class="glass-strong" style="border-radius:22px;padding:12px 14px 14px 14px;width:100%;max-width:338px;text-align:center;border-color:rgba(45,212,191,0.45);">
+      <div class="glass-strong" style="border-radius:22px;padding:12px 16px 14px 16px;width:100%;max-width:450px;text-align:center;border-color:rgba(45,212,191,0.45);">
         <div style="display:flex;justify-content:center;margin-bottom:2px;">
           <svg viewBox="0 0 220 52" width="210" height="48" style="overflow:visible;">
             <defs>
@@ -150,7 +152,7 @@
         </div>
         <div style="font-size:21px;font-weight:900;background:linear-gradient(90deg,#5eead4,#fff,#fdba74);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">BURROW BRAWL</div>
         <div style="display:flex;gap:6px;margin:6px 0;">
-          <button id="openMapsBtn" class="sec-btn" style="flex:1.3;border-color:#2dd4bf;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🗺 <span id="selectedMapLabel">Twin Cliff Cascade</span> (22)</button>
+          <button id="openMapsBtn" class="sec-btn" style="flex:1.3;border-color:#2dd4bf;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🗺 <span id="selectedMapLabel">Twin Ridge Valley</span> (22)</button>
           <button id="cycleTrackLobbyBtn" class="sec-btn" style="flex:1;color:#fde047;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 <span id="trackNameLabel">Neon Burrow</span></button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
@@ -175,7 +177,7 @@
     <div id="mapModal" class="overlay is-hidden" style="background:rgba(8,13,24,0.84);backdrop-filter:blur(5px);z-index:35;">
       <div class="glass-strong" style="border-radius:20px;padding:14px 16px;width:100%;max-width:560px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <div><div style="font-size:15px;font-weight:900;">Choose Arena (22 Portrait Maps · 7 Biomes)</div><div id="mapCountSub" style="font-size:10.5px;color:#94a3b8;">6 Free · 16 Pro Maps</div></div>
+          <div><div style="font-size:15px;font-weight:900;">Choose Arena (22 Landscape Maps · 7 Biomes)</div><div id="mapCountSub" style="font-size:10.5px;color:#94a3b8;">6 Free · 16 Pro Maps</div></div>
           <button id="closeMapModalBtn" class="sec-btn" style="padding:4px 10px;">✕</button>
         </div>
         <div id="mapGrid" class="map-grid"></div>
@@ -216,10 +218,10 @@
     </div>
 
     <div id="rotateOverlay">
-      <div class="glass-strong" style="border-radius:22px;padding:22px 24px;max-width:300px;border-color:rgba(45,212,191,0.5);">
-        <div style="font-size:38px;margin-bottom:8px;">📱</div>
-        <div style="font-size:17px;font-weight:900;color:#5eead4;margin-bottom:6px;">Portrait Mode Only</div>
-        <div style="font-size:12.5px;color:#cbd5e1;line-height:1.5;">Please hold your phone upright in Portrait orientation to play Burrow Brawl!</div>
+      <div class="glass-strong" style="border-radius:22px;padding:24px 26px;max-width:320px;border-color:rgba(45,212,191,0.55);">
+        <div class="tilt-phone" style="margin-bottom:10px;">📱</div>
+        <div style="font-size:19px;font-weight:900;color:#5eead4;margin-bottom:6px;">Landscape Mode Only</div>
+        <div style="font-size:13px;color:#cbd5e1;line-height:1.5;">Rotate your device sideways to start and play <strong>Burrow Brawl</strong>!</div>
       </div>
     </div>
 
@@ -238,7 +240,7 @@
   const Sprites = createCritterSprites(document);
 
   const AudioFX = createBurrowAudio();
-  const W = 360, H = 640;
+  const W = 640, H = 320;
   const EMPTY = 0, DIRT = 1, ROCK = 2, STEEL = 3, STAIRS = 4, HAZARD = 5;
   const TOOLS = {
     dig:       { name:'Dig',     short:'DIG',    icon:'⛏', desc:'Press your critter & drag arrow to dig ANY direction · Rock blocks digging!' },
@@ -267,7 +269,7 @@
   let ws = null, wsConnected = false, wsRetryMs = 2000;
   let localSim = null, localLoop = null;
   let myTeam = 0, mapId = 0, selectedMapChoice = 0, inMatch = false;
-  let spawns = [{x:46,y:122,dir:1},{x:314,y:146,dir:-1}], goals = [{x:306,y:500},{x:54,y:500}];
+  let spawns = [{x:40,y:108,dir:1},{x:600,y:176,dir:-1}], goals = [{x:592,y:126},{x:48,y:224}];
   let myTools = [], enemySecrets = [], critters = [], projectiles = [], hazards = [], zones = [], popups = [], particles = [];
   let wind = 0.25, remainingTicks = 5400, selectedSlot = 0, animTime = 0, shake = 0, currentInviteCode = '', lastBackTap = 0;
   const pointer = { x: W / 2, y: H / 2, down: false, inside: false, anchor: null, digAngle: 0, mvx: 0, mvy: 0 };
@@ -495,7 +497,9 @@
   function stopQuickSearching() { clearInterval(quickDotsTimer); quickDotsTimer = null; }
   function cancelQuickWait() { if (quickWaitTimer) { clearTimeout(quickWaitTimer); quickWaitTimer = null; } stopQuickSearching(); }
 
+  let isPortraitBlocked = false;
   function startOfflineSolo(startMapId, opts = {}) {
+    if (isPortraitBlocked) return;
     const def = MAP_DATA.maps[startMapId] || MAP_DATA.maps[0];
     if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
     stopLocalSim();
@@ -504,7 +508,7 @@
     handleMatchMessage(localSim.getMatchStart());
     let snap = 0;
     localLoop = setInterval(() => {
-      if (!localSim) return;
+      if (!localSim || isPortraitBlocked) return;
       localSim.step(); snap++;
       if (snap % 2 === 0 || localSim.ended) handleMatchMessage(localSim.getSnapshot());
       if (localSim.ended) { handleMatchMessage(localSim.getMatchEnd()); clearInterval(localLoop); localLoop = null; }
@@ -560,7 +564,7 @@
 
   canvas.addEventListener('pointermove', (ev) => { const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.inside = true; const s = myTools[selectedSlot]; if (pointer.down && s) { if (s.id === 'dig' && pointer.anchor) { const dx = p.x - pointer.anchor[2], dy = p.y - (pointer.anchor[3] - 4); if (Math.hypot(dx, dy) > 4) pointer.digAngle = Math.atan2(dy, dx); } else if (s.id === 'mortar') calcMortar(); } });
   canvas.addEventListener('pointerdown', (ev) => {
-    AudioFX.unlock(); if (!inMatch) return; canvas.setPointerCapture?.(ev.pointerId); const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.down = true; pointer.inside = true;
+    AudioFX.unlock(); if (!inMatch || isPortraitBlocked) return; canvas.setPointerCapture?.(ev.pointerId); const p = getPos(ev); pointer.x = p.x; pointer.y = p.y; pointer.down = true; pointer.inside = true;
     const s = myTools[selectedSlot]; if (!s || s.count <= 0) { pointer.down = false; return; }
     if (s.id === 'dig') { const c = findMyNearest(p.x, p.y, 34); if (c) { pointer.anchor = c; pointer.digAngle = c[4] > 0 ? 0 : Math.PI; } else pointer.down = false; }
     else if (s.id === 'mortar') { pointer.anchor = findMyNearest(p.x, p.y, 54) || findMyFront(); calcMortar(); }
@@ -612,7 +616,7 @@
       for (let i = 0; i < 5; i++) { const cx = ((i * (vw / 4.2) + animTime * (14 + wind * 55)) % (vw + 140) + (vw + 140)) % (vw + 140) - 70, cy = vh * (0.14 + (i % 2) * 0.08); ctx.beginPath(); ctx.ellipse(cx, cy, 38, 11, 0, 0, 6.28); ctx.ellipse(cx + 20, cy - 4, 24, 9, 0, 0, 6.28); ctx.fill(); }
     }
 
-    const hbY = viewOy + 562 * viewScale, hazRgb = B.hazard || [248, 86, 26];
+    const hbY = viewOy + (H - 18) * viewScale, hazRgb = B.hazard || [248, 86, 26];
     const fg = ctx.createLinearGradient(0, hbY - 16, 0, vh);
     fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.55, B.hazardGlow || 'rgba(249,115,22,0.55)'); fg.addColorStop(1, B.hazardGlow || 'rgba(249,115,22,0.55)');
     ctx.fillStyle = fg; ctx.fillRect(0, hbY - 16, vw, vh - (hbY - 16));
@@ -643,39 +647,39 @@
     if (inMatch) return;
     const t = animTime;
     const drawMini = (x, y, team, dir, chute = false, pick = false, cheer = false) => {
-      Sprites.drawCritter(ctx, team, x, y, dir, cheer ? 'cheer' : pick ? 'dig' : chute ? 'fall' : 'walk', t * 0.55, { id: team * 5 + (pick ? 2 : 0), hasChute: chute, scale: 1.05 });
+      Sprites.drawCritter(ctx, team, x, y, dir, cheer ? 'cheer' : pick ? 'dig' : chute ? 'fall' : 'walk', t * 0.55, { id: team * 5 + (pick ? 2 : 0), hasChute: chute, scale: 0.92 });
     };
-    // 1. Cozy hobbit burrow homes flanking the upper sky & lower meadow!
-    Sprites.drawGoalBurrow(ctx, 48, 126, 0, t, wind, '');
-    Sprites.drawGoalBurrow(ctx, 312, 126, 1, t, wind, '');
-    // 2. Winding glowing underground burrows being dug beneath the lobby card!
+    // 1. Cozy hobbit burrow homes on both left & right flanks!
+    Sprites.drawGoalBurrow(ctx, 48, 120, 0, t, wind, '');
+    Sprites.drawGoalBurrow(ctx, 592, 188, 1, t, wind, '');
+    // 2. Winding glowing underground tunnels being dug with pickaxes on left & right flanks!
     const burrows = [
-      { team: 0, pts: [[26, 488], [76, 502], [128, 532], [86, 566], [150, 588]], col: '#2dd4bf' },
-      { team: 1, pts: [[334, 496], [284, 514], [232, 540], [274, 574], [210, 592]], col: '#fb923c' }
+      { team: 0, pts: [[28, 152], [74, 166], [116, 198], [68, 232]], col: '#2dd4bf' },
+      { team: 1, pts: [[612, 214], [566, 198], [522, 162], [570, 128]], col: '#fb923c' }
     ];
     for (let bIdx = 0; bIdx < burrows.length; bIdx++) {
-      const b = burrows[bIdx], prog = (t * 0.22 + bIdx * 0.5) % 1, segs = b.pts.length - 1, f = prog * segs, idx = Math.min(segs - 1, Math.floor(f)), frac = f - idx;
+      const b = burrows[bIdx], prog = (t * 0.24 + bIdx * 0.5) % 1, segs = b.pts.length - 1, f = prog * segs, idx = Math.min(segs - 1, Math.floor(f)), frac = f - idx;
       const cx = b.pts[idx][0] + (b.pts[idx + 1][0] - b.pts[idx][0]) * frac, cy = b.pts[idx][1] + (b.pts[idx + 1][1] - b.pts[idx][1]) * frac;
-      ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(8,13,24,0.78)'; ctx.lineWidth = 18;
+      ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(8,13,24,0.74)'; ctx.lineWidth = 15;
       ctx.beginPath(); ctx.moveTo(b.pts[0][0], b.pts[0][1]); for (let i = 1; i <= idx; i++) ctx.lineTo(b.pts[i][0], b.pts[i][1]); ctx.lineTo(cx, cy); ctx.stroke();
       ctx.strokeStyle = b.col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
-      drawMini(cx, cy + 7, b.team, (b.pts[idx + 1][0] - b.pts[idx][0]) >= 0 ? 1 : -1, false, true);
+      drawMini(cx, cy + 5, b.team, (b.pts[idx + 1][0] - b.pts[idx][0]) >= 0 ? 1 : -1, false, true);
     }
-    // 3. Cute peeking burrow mounds along upper & lower ledges!
+    // 3. Cute peeking burrow mounds on both flanks!
     const mounds = [
-      { x: 112, y: 128, team: 0, ph: 0 }, { x: 248, y: 128, team: 1, ph: 1.5 },
-      { x: 64, y: 544, team: 0, ph: 0.8 }, { x: 296, y: 544, team: 1, ph: 2.3 }
+      { x: 96, y: 132, team: 0, ph: 0 }, { x: 112, y: 244, team: 0, ph: 1.9 },
+      { x: 552, y: 232, team: 1, ph: 0.9 }, { x: 530, y: 136, team: 1, ph: 2.8 }
     ];
     for (const m of mounds) {
       const pop = Math.max(0, Math.sin(t * 2.2 + m.ph));
-      ctx.save(); ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 15, 5, 0, 0, 6.28); ctx.fill();
-      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 18, m.y - 34, 36, 34); ctx.clip(); drawMini(m.x, m.y + 12 - pop * 18, m.team, m.team === 0 ? 1 : -1, false, false, true); ctx.restore(); }
-      ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.arc(m.x, m.y + 4, 16, Math.PI, 0); ctx.fill();
-      ctx.strokeStyle = m.team === 0 ? '#4ade80' : '#fb923c'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(m.x, m.y + 2, 14.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 14, 4.5, 0, 0, 6.28); ctx.fill();
+      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 16, m.y - 30, 32, 30); ctx.clip(); drawMini(m.x, m.y + 10 - pop * 16, m.team, m.team === 0 ? 1 : -1, false, false, true); ctx.restore(); }
+      ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.arc(m.x, m.y + 3, 15, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = m.team === 0 ? '#4ade80' : '#fb923c'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(m.x, m.y + 2, 13.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.restore();
     }
-    // 4. Happy gliding parachuters drifting down the portrait sky!
-    for (let i = 0; i < 2; i++) drawMini((i === 0 ? 96 : 264) + Math.sin(t * 0.65 + i * 2) * 32, 82 + ((t * 18 + i * 190) % 420), i, i === 0 ? 1 : -1, true);
+    // 4. Happy gliding parachuters drifting down the flanks!
+    for (let i = 0; i < 2; i++) drawMini((i === 0 ? 78 : 562) + Math.sin(t * 0.55 + i * 2) * 34, 54 + ((t * 16 + i * 95) % 190), i, i === 0 ? 1 : -1, true);
   }
 
   function draw() {
@@ -699,7 +703,7 @@
     }
     const waveCol = B.hazardType === 'icewater' ? '#e0f2fe' : B.hazardType === 'acid' ? '#bef264' : B.hazardType === 'plasma' ? '#f9a8d4' : '#fef08a';
     ctx.fillStyle = waveCol;
-    for (const [hx, hy, hw] of (currentMapDef?.hazards || [[6, 558, W - 12, 26]])) {
+    for (const [hx, hy, hw] of (currentMapDef?.hazards || [[6, H - 22, W - 12, 16]])) {
       for (let x = hx + 12; x < hx + hw - 10; x += 26) { ctx.beginPath(); ctx.ellipse(x + Math.sin(animTime * 3 + x) * 4, hy + 2 + Math.sin(animTime * 4 + x * 0.1) * 1.5, 5, 1.8, 0, 0, 6.28); ctx.fill(); }
     }
 
@@ -748,8 +752,9 @@
   };
   document.getElementById('nextSongBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic(inMatch ? 'normal' : 'lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
   document.getElementById('cycleTrackLobbyBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic('lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
-  document.getElementById('soloBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); cancelQuickWait(); startOfflineSolo(selectedMapChoice); };
+  document.getElementById('soloBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); cancelQuickWait(); startOfflineSolo(selectedMapChoice); };
   document.getElementById('quickBtn').onclick = () => {
+    if (isPortraitBlocked) return;
     AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait();
     const def = MAP_DATA.maps[selectedMapChoice];
     if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
@@ -759,8 +764,8 @@
     const chosen = selectedMapChoice;
     quickWaitTimer = setTimeout(() => { quickWaitTimer = null; stopQuickSearching(); startOfflineSolo(chosen, { quickBot: true }); }, QUICK_MATCH_BOT_MS);
   };
-  document.getElementById('createRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
-  document.getElementById('joinRoomBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
+  document.getElementById('createRoomBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('joinRoomBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
   document.getElementById('rematchBtn').onclick = () => {
     AudioFX.unlock(); AudioFX.click();
     if (localSim || !wsConnected) {
@@ -782,24 +787,23 @@
   document.getElementById('fsBtn').onclick = () => { if (!document.fullscreenElement) appShell.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.().catch(() => {}); };
 
   const rotateOverlay = document.getElementById('rotateOverlay');
-  function tryLockPortrait() {
-    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (_) {}
+  function tryLockLandscape() {
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (_) {}
   }
-  document.addEventListener('pointerdown', tryLockPortrait, { once: true });
+  document.addEventListener('pointerdown', tryLockLandscape, { once: true });
 
-  function fitPortraitLayout() {
+  function fitLandscapeLayout() {
     const vv = window.visualViewport;
     const vw = Math.floor(vv ? Math.min(window.innerWidth || vv.width, vv.width) : (window.innerWidth || 0));
     const vh = Math.floor(vv ? Math.min(window.innerHeight || vv.height, vv.height) : (window.innerHeight || 0));
-    // Enforce portrait-only on handheld/touch devices rotated sideways (desktop monitors stay playable in a centered 9:16 portrait frame).
-    const isCoarseTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    const rotatedMobile = isCoarseTouch && vw > vh && vh < 560;
-    if (rotateOverlay) rotateOverlay.classList.toggle('is-shown', rotatedMobile);
+    // STRICT LANDSCAPE MODE ONLY: block starting & playing whenever viewport is portrait (height > width)!
+    isPortraitBlocked = (vw > 0 && vh > 0 && vh > vw);
+    if (rotateOverlay) rotateOverlay.classList.toggle('is-shown', isPortraitBlocked);
 
-    if (vh >= 260 && vw >= 220) {
+    if (vh >= 220 && vw >= 280) {
       appShell.style.height = `${vh}px`; canvas.style.width = `${vw}px`; canvas.style.height = `${vh}px`;
       viewDpr = Math.min(2, window.devicePixelRatio || 1.5);
-      canvas.width = Math.max(360, Math.round(vw * viewDpr)); canvas.height = Math.max(640, Math.round(vh * viewDpr));
+      canvas.width = Math.max(640, Math.round(vw * viewDpr)); canvas.height = Math.max(320, Math.round(vh * viewDpr));
       viewW = vw; viewH = vh; viewScale = Math.min(vw / W, vh / H);
       viewOx = (vw - W * viewScale) * 0.5; viewOy = (vh - H * viewScale) * 0.5;
     } else {
@@ -808,14 +812,14 @@
       viewW = W; viewH = H; viewScale = 1; viewOx = 0; viewOy = 0;
     }
   }
-  window.addEventListener('resize', fitPortraitLayout);
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitPortraitLayout);
-  window.addEventListener('orientationchange', () => setTimeout(fitPortraitLayout, 150));
-  document.addEventListener('fullscreenchange', () => { tryLockPortrait(); setTimeout(fitPortraitLayout, 80); });
+  window.addEventListener('resize', fitLandscapeLayout);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitLandscapeLayout);
+  window.addEventListener('orientationchange', () => { tryLockLandscape(); setTimeout(fitLandscapeLayout, 150); });
+  document.addEventListener('fullscreenchange', () => { tryLockLandscape(); setTimeout(fitLandscapeLayout, 80); });
 
   fetch('./maps.json').then(r => r.json()).then((data) => {
     MAP_DATA = data; buildMapById(0); updateProUI(); updateTrackLabel(false);
-    fitPortraitLayout(); setTimeout(fitPortraitLayout, 150);
+    fitLandscapeLayout(); setTimeout(fitLandscapeLayout, 150);
     connectWS(); requestAnimationFrame(draw);
   });
 </script>

@@ -376,7 +376,7 @@ function createCritterSprites(doc) {
   function drawCritter(ctx, team, x, y, dir, state, t, opts = {}) {
     const pose = poseFor(state, opts.hasChute, opts.bombTimer || 0, opts.frozenTimer || 0);
     const f = frameOf(pose, t, opts.id);
-    const s = opts.scale || 0.88;
+    const s = opts.scale || 0.72;
     const prevSmooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
     const sway = pose === 'chute' ? Math.round(Math.sin(t * 3 + (opts.id || 0)) * 1.5) : 0;
