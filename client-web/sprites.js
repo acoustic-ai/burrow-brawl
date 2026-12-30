@@ -28,6 +28,30 @@ function createCritterSprites(doc) {
       canopy: ['#fb7185', '#fff7ed', '#f97316'],
       roofA: '#fb923c', roofB: '#9a3412', flag: '#fb923c', glow: 'rgba(251, 146, 60, 0.62)',
       iris: '#1e1b4b', accent: '#fdba74', spark: '#fde047'
+    },
+    // Team 2: Frosties — Plump Ice-Blue Snow Miners with White Explorer Hat & Crystal Snowflake Crest!
+    {
+      bodyDark: '#0369a1', bodyMid: '#38bdf8', bodyLight: '#bae6fd', belly: '#f0f9ff',
+      earOuter: '#0ea5e9', earInner: '#fbcfe8', blush: 'rgba(244, 114, 182, 0.55)',
+      hatTop: '#ffffff', hatMid: '#e0f2fe', hatDark: '#7dd3fc', hatRim: '#0284c7',
+      lampCore: '#ffffff', lampGlow: 'rgba(186, 230, 253, 0.65)',
+      crestStem: '#0284c7', crestA: '#e0f2fe', crestB: '#ffffff',
+      bootDark: '#1e3a8a', bootMid: '#3b82f6', bootHi: '#93c5fd',
+      canopy: ['#38bdf8', '#f0f9ff', '#0284c7'],
+      roofA: '#7dd3fc', roofB: '#0369a1', flag: '#38bdf8', glow: 'rgba(56, 189, 248, 0.62)',
+      iris: '#0c4a6e', accent: '#7dd3fc', spark: '#e0f2fe'
+    },
+    // Team 3: Volts — Plump Electric Violet Miners with Cyber-Gold Helmet & Lightning Bolt Antenna!
+    {
+      bodyDark: '#6b21a8', bodyMid: '#a855f7', bodyLight: '#e9d5ff', belly: '#faf5ff',
+      earOuter: '#9333ea', earInner: '#fde047', blush: 'rgba(244, 114, 182, 0.55)',
+      hatTop: '#fde047', hatMid: '#7e22ce', hatDark: '#4c1d95', hatRim: '#facc15',
+      lampCore: '#fef08a', lampGlow: 'rgba(250, 204, 21, 0.65)',
+      crestStem: '#ca8a04', crestA: '#facc15', crestB: '#fef9c3',
+      bootDark: '#3b0764', bootMid: '#6b21a8', bootHi: '#c084fc',
+      canopy: ['#a855f7', '#fef9c3', '#ec4899'],
+      roofA: '#c084fc', roofB: '#6b21a8', flag: '#c084fc', glow: 'rgba(192, 132, 252, 0.62)',
+      iris: '#2e1065', accent: '#e9d5ff', spark: '#fef08a'
     }
   ];
 
@@ -415,7 +439,7 @@ function createCritterSprites(doc) {
     if (pose === 'block') {
       const bp = 0.5 + 0.5 * Math.sin(t * 9 + id);
       ctx.save();
-      const col = team === 0 ? `rgba(45,212,191,${0.48 + bp * 0.42})` : `rgba(251,146,60,${0.48 + bp * 0.42})`;
+      const col = (team === 0 ? `rgba(45,212,191,` : team === 1 ? `rgba(251,146,60,` : team === 2 ? `rgba(56,189,248,` : `rgba(192,132,252,`) + `${(0.48 + bp * 0.42).toFixed(2)})`;
       ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(-13, -18); ctx.lineTo(-13, -1); ctx.moveTo(13, -18); ctx.lineTo(13, -1); ctx.stroke();
       ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.3;
@@ -479,8 +503,8 @@ function createCritterSprites(doc) {
       ctx.save(); ctx.translate(ex, ey + earLift); ctx.rotate(rot);
       ctx.fillStyle = P.earOuter; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
       ctx.beginPath();
-      if (team === 0) ctx.ellipse(0, 0, 2.7, 2.9, 0, 0, 6.28); // Mosskin cute round bear/mole ear
-      else { ctx.moveTo(-2.4, 2.2); ctx.quadraticCurveTo(0, -4.0, 2.6, 1.8); ctx.closePath(); } // Ember perky imp ear
+      if (team === 0 || team === 2) ctx.ellipse(0, 0, 2.7, 2.9, 0, 0, 6.28); // Mosskin/Frosty cute round ear
+      else { ctx.moveTo(-2.4, 2.2); ctx.quadraticCurveTo(0, -4.0, 2.6, 1.8); ctx.closePath(); } // Ember/Volt perky ear
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = P.earInner;
       ctx.beginPath(); ctx.arc(0, 0.4, 1.25, 0, 6.28); ctx.fill();
@@ -553,7 +577,7 @@ function createCritterSprites(doc) {
       drawGlossyEye(-0.8, eyeY, 2.25, 0.55, 0.15);
       drawGlossyEye(4.2, eyeY, 2.25, 0.55, 0.15);
 
-      if (pose === 'block' || pose === 'dig' || pose === 'build' || pose === 'drill' || team === 1) {
+      if (pose === 'block' || pose === 'dig' || pose === 'build' || pose === 'drill' || team === 1 || team === 3) {
         // Expressive eyebrows!
         ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
         const angB = pose === 'block' ? 1.5 : pose === 'dig' || pose === 'build' ? 1.0 : 0.7;
@@ -575,7 +599,7 @@ function createCritterSprites(doc) {
       } else if (pose === 'frozen') {
         ctx.fillStyle = '#e0f2fe'; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
         pill(ctx, 0.0, eyeY + 2.4, 4.2, 1.8, 0.6); ctx.fill(); ctx.stroke();
-      } else if (team === 0) {
+      } else if (team === 0 || team === 2) {
         // Cute cheerful Mosskin smile!
         ctx.strokeStyle = INK; ctx.lineWidth = 1.35; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.arc(2.0, eyeY + 2.3, 1.9, 0.15, Math.PI - 0.15); ctx.stroke();
@@ -631,7 +655,7 @@ function createCritterSprites(doc) {
       ctx.fillStyle = P.crestB;
       ctx.beginPath(); ctx.ellipse(2.8, -4.5, 3.0, 1.8, 0.4, 0, 6.28); ctx.fill(); ctx.stroke();
       ctx.restore();
-    } else {
+    } else if (team === 1) {
       // Layered dancing animated flame plume!
       const fl = Math.sin(t * 14 + id) * 1.4;
       ctx.save(); ctx.translate(0, -6.2);
@@ -647,6 +671,25 @@ function createCritterSprites(doc) {
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = P.crestB;
       ctx.beginPath(); ctx.ellipse(fl * 0.25, -2.0, 1.2, 2.1, 0, 0, 6.28); ctx.fill();
+      ctx.restore();
+    } else if (team === 2) {
+      // Sparkling rotating crystal snowflake crest!
+      ctx.save(); ctx.translate(0, -8.8); ctx.rotate(t * 1.6 + id);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+      for (let b = 0; b < 3; b++) { const a = (b * Math.PI) / 3; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 3.8, -Math.sin(a) * 3.8); ctx.lineTo(Math.cos(a) * 3.8, Math.sin(a) * 3.8); ctx.stroke(); }
+      ctx.strokeStyle = P.crestB; ctx.lineWidth = 1.4;
+      for (let b = 0; b < 3; b++) { const a = (b * Math.PI) / 3; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 3.6, -Math.sin(a) * 3.6); ctx.lineTo(Math.cos(a) * 3.6, Math.sin(a) * 3.6); ctx.stroke(); }
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, 0, 1.3, 0, 6.28); ctx.fill();
+      ctx.restore();
+    } else {
+      // Crackling golden lightning-bolt antenna!
+      const z = Math.sin(t * 18 + id) * 0.16;
+      ctx.save(); ctx.translate(0, -6.2); ctx.rotate(z);
+      ctx.fillStyle = P.crestA; ctx.strokeStyle = INK; ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(-1.2, 0); ctx.lineTo(2.4, -4.4); ctx.lineTo(0.2, -4.4); ctx.lineTo(2.8, -8.8);
+      ctx.lineTo(-2.4, -3.6); ctx.lineTo(-0.2, -3.6); ctx.closePath();
+      ctx.fill(); ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
@@ -783,7 +826,7 @@ function createCritterSprites(doc) {
     ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(x, y - 2, 28, 0, 6.28); ctx.fill();
 
     // Stone chimney + soft drifting smoke puffs!
-    const chX = x + (team === 0 ? 11 : -11), chY = y - 19;
+    const chX = x + (team % 2 === 0 ? 11 : -11), chY = y - 19;
     ctx.fillStyle = '#64748b'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
     ctx.fillRect(chX - 3.2, chY - 5, 6.4, 10); ctx.strokeRect(chX - 3.2, chY - 5, 6.4, 10);
     ctx.fillStyle = '#94a3b8';
@@ -950,7 +993,7 @@ function createCritterSprites(doc) {
     ctx.fillStyle = mg; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.arc(x, y - 1, 6.4, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#94a3b8'; ctx.fillRect(x - 7, y - 2, 14, 2.2);
-    const led = blink ? '#ef4444' : (team === 0 ? '#2dd4bf' : '#fb923c');
+    const led = blink ? '#ef4444' : (PAL[team]?.flag || '#2dd4bf');
     ctx.fillStyle = led; ctx.beginPath(); ctx.arc(x, y - 6.8, 2.4, 0, 6.28); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x - 0.6, y - 7.3, 0.8, 0, 6.28); ctx.fill();
     ctx.restore();
@@ -1035,7 +1078,7 @@ function createCritterSprites(doc) {
   }
 
   function spawnExitBurst(list, x, y, team) {
-    const cols = team === 0 ? ['#5eead4', '#4ade80', '#fef08a'] : ['#fdba74', '#fb7185', '#fef08a'];
+    const cols = [PAL[team]?.bodyLight || '#5eead4', PAL[team]?.flag || '#4ade80', '#fef08a'];
     for (let k = 0; k < 10; k++) {
       const a = -Math.PI + (k / 9) * Math.PI + (Math.random() - 0.5) * 0.3, sp = 1.2 + Math.random() * 2.2;
       list.push({ x, y: y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.2, life: 28, maxLife: 28, size: 2.6, color: cols[k % cols.length], grav: 0.06, rot: k });

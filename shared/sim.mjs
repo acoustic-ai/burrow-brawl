@@ -1,8 +1,8 @@
 // Canonical Authoritative Simulation Core for Burrow Brawl (Landscape 640 x 320)
 // Shared by Node.js authoritative server and verifiable offline.
 
-import { MAPS, BIOMES, buildMapGrid } from './maps.mjs';
-export { MAPS, BIOMES };
+import { MAPS, BIOMES, TEAM_NAMES, FOUR_P_SPAWNS, FOUR_P_GOALS, buildMapGrid, apply4PlayerPads } from './maps.mjs';
+export { MAPS, BIOMES, TEAM_NAMES };
 
 export const W = 640;
 export const H = 320;
@@ -52,11 +52,17 @@ export class BurrowSim {
     this.mapId = ((mapId | 0) % MAPS.length + MAPS.length) % MAPS.length;
     this.map = MAPS[this.mapId];
     this.biome = BIOMES[this.map.biome] || BIOMES.meadow;
-    this.aiTeam = options.aiTeam ?? -1;
+    this.playerCount = options.playerCount === 4 ? 4 : 2;
+    this.crittersPerTeam = this.playerCount === 4 ? 50 : TOTAL_CRITTERS;
+    this.aiTeams = Array.isArray(options.aiTeams) ? [...options.aiTeams] : (options.aiTeam >= 0 ? [options.aiTeam] : []);
+    this.aiTeam = this.aiTeams.length ? this.aiTeams[0] : -1;
     // aiPace > 1 slows the bot down with human-like reaction jitter (Quick Match fallback opponent).
     this.aiPace = Math.max(0.5, Number(options.aiPace) || 1);
+    this.spawns = this.playerCount === 4 ? FOUR_P_SPAWNS : this.map.spawns;
+    this.goals = this.playerCount === 4 ? FOUR_P_GOALS : this.map.goals;
     this.grid = new Uint8Array(W * H);
     buildMapGrid(this.grid, this.map, W, H, { EMPTY, DIRT, ROCK, STEEL, HAZARD });
+    if (this.playerCount === 4) apply4PlayerPads(this.grid, W, H, { EMPTY, STEEL });
 
     this.tick = 0;
     this.remainingTicks = MATCH_SECONDS * TICK_HZ;
@@ -78,17 +84,19 @@ export class BurrowSim {
     this.pendingTerrainOps = [];
     this.pendingEvents = [];
 
-    this.teams = [0, 1].map((id) => {
+    this.teams = Array.from({ length: this.playerCount }, (_, id) => {
       const [s1, s2, s3] = dealSecrets();
       return {
         id,
-        spawnQueue: TOTAL_CRITTERS,
+        name: TEAM_NAMES[id] || `Team ${id + 1}`,
+        spawnQueue: this.crittersPerTeam,
         exited: 0,
         dead: 0,
         alive: 0,
-        spawnTimer: 12,
-        aiCooldown: 24,
-        aiOffenseCooldown: 110,
+        forfeited: false,
+        spawnTimer: 12 + id * 4,
+        aiCooldown: 24 + id * 10,
+        aiOffenseCooldown: 110 + id * 22,
         aiActions: [],
         tools: [
           { id: 'dig', count: 5, secret: false, revealed: true },
@@ -196,11 +204,39 @@ export class BurrowSim {
   }
 
   forfeit(teamId) {
-    if (this.ended || (teamId !== 0 && teamId !== 1)) return false;
-    this.ended = true;
-    this.winner = 1 - teamId;
-    this.endReason = `${teamId === 0 ? 'Mosskins' : 'Embers'} forfeited!`;
-    return true;
+    if (this.ended || teamId < 0 || teamId >= this.playerCount) return false;
+    this.teams[teamId].forfeited = true;
+    this.teams[teamId].spawnQueue = 0;
+    // In 1v1 or Solo vs Bots (no other active human left), end the match immediately!
+    const otherActiveHumans = this.teams.filter(t => t.id !== teamId && !t.forfeited && !this.aiTeams.includes(t.id));
+    if (this.playerCount === 2 || otherActiveHumans.length === 0) {
+      this.ended = true;
+      this.endReason = `${TEAM_NAMES[teamId] || 'Player'} forfeited!`;
+      this.winner = this.computeWinner(teamId);
+      return true;
+    }
+    // Multi-human 4P: forfeited team drops out, remaining players keep brawling (or end if 1 left)
+    const remaining = this.teams.filter(t => !t.forfeited);
+    if (remaining.length <= 1) {
+      this.ended = true;
+      this.endReason = `${TEAM_NAMES[teamId] || 'Player'} forfeited!`;
+      this.winner = remaining[0] ? remaining[0].id : -1;
+      return true;
+    }
+    return false;
+  }
+
+  computeWinner(excludeTeam = -1) {
+    let best = null, tie = false;
+    for (const t of this.teams) {
+      if (t.id === excludeTeam || t.forfeited) continue;
+      if (!best || t.exited > best.exited || (t.exited === best.exited && t.alive > best.alive)) {
+        best = t; tie = false;
+      } else if (t.exited === best.exited && t.alive === best.alive) {
+        tie = true;
+      }
+    }
+    return (tie || !best) ? -1 : best.id;
   }
 
   findCritterById(id, teamId) {
@@ -208,7 +244,7 @@ export class BurrowSim {
   }
 
   findFrontmostCritter(teamId) {
-    const goal = this.map.goals[teamId];
+    const goal = this.goals[teamId];
     let best = null, bestD2 = Infinity;
     for (const c of this.critters) {
       if (c.team !== teamId || c.state === 'dead' || c.state === 'exited') continue;
@@ -307,8 +343,8 @@ export class BurrowSim {
 
     if (tid === 'mortar') {
       const shooter = this.findCritterById(cmd.critterId, teamId) || this.findFrontmostCritter(teamId);
-      const sx = shooter ? shooter.x : this.map.spawns[teamId].x;
-      const sy = shooter ? shooter.y : this.map.spawns[teamId].y;
+      const sx = shooter ? shooter.x : this.spawns[teamId].x;
+      const sy = shooter ? shooter.y : this.spawns[teamId].y;
       const vx = Math.max(-10.5, Math.min(10.5, Number(cmd.vx) || 0));
       const vy = Math.max(-10.5, Math.min(10.5, Number(cmd.vy) || -5));
       this.projectiles.push({ team: teamId, x: sx, y: sy - 6, vx, vy, life: 240 });
@@ -416,7 +452,7 @@ export class BurrowSim {
   spawnCritter(teamId) {
     const t = this.teams[teamId];
     if (t.spawnQueue <= 0) return;
-    const sp = this.map.spawns[teamId];
+    const sp = this.spawns[teamId];
     t.spawnQueue--;
     this.critters.push({
       id: this.nextCritterId++,
@@ -436,13 +472,15 @@ export class BurrowSim {
   }
 
   stepAI() {
-    if (this.aiTeam < 0) return;
-    const ai = this.teams[this.aiTeam];
-    ai.aiCooldown--;
-    if (ai.aiCooldown > 0) return;
-    this.decideAI(ai);
-    if (this.aiPace !== 1 && ai.aiCooldown > 0) {
-      ai.aiCooldown = Math.round(ai.aiCooldown * this.aiPace * (0.75 + Math.random() * 0.6));
+    for (const tid of this.aiTeams) {
+      const ai = this.teams[tid];
+      if (!ai || ai.forfeited) continue;
+      ai.aiCooldown--;
+      if (ai.aiCooldown > 0) continue;
+      this.decideAI(tid, ai);
+      if (this.aiPace !== 1 && ai.aiCooldown > 0) {
+        ai.aiCooldown = Math.round(ai.aiCooldown * this.aiPace * (0.75 + Math.random() * 0.6));
+      }
     }
   }
 
@@ -562,13 +600,13 @@ export class BurrowSim {
     return { target: best, score: bestScore };
   }
 
-  decideAI(ai) {
-    const myTeam = this.aiTeam;
-    const enemyTeam = 1 - myTeam;
-    const goal = this.map.goals[myTeam];
-    const enemyGoal = this.map.goals[enemyTeam];
+  decideAI(myTeam, ai) {
+    const goal = this.goals[myTeam];
+    const topEnemy = this.teams.filter(t => t.id !== myTeam && !t.forfeited).sort((a, b) => b.exited - a.exited)[0] || this.teams[(myTeam + 1) % this.playerCount];
+    const enemyTeam = topEnemy.id;
+    const enemyGoal = this.goals[enemyTeam];
     const myCritters = this.critters.filter(c => c.team === myTeam && c.state !== 'dead' && c.state !== 'exited');
-    const enemyCritters = this.critters.filter(c => c.team === enemyTeam && c.state !== 'dead' && c.state !== 'exited');
+    const enemyCritters = this.critters.filter(c => c.team !== myTeam && c.state !== 'dead' && c.state !== 'exited');
     if (myCritters.length === 0) { ai.aiCooldown = 14; return; }
 
     const byGoal = [...myCritters].sort((a, b) => Math.hypot(a.x - goal.x, a.y - goal.y) - Math.hypot(b.x - goal.x, b.y - goal.y));
@@ -593,7 +631,7 @@ export class BurrowSim {
 
     const walkers = byGoal.filter(c => c.state === 'walk' && c.bombTimer === 0);
     const activeWorkers = myCritters.filter(c => c.state === 'dig' || c.state === 'build').length;
-    const spawn = this.map.spawns[myTeam];
+    const spawn = this.spawns[myTeam];
     const spawnRoll = this.aiSimulateGhost(spawn.x, spawn.y + 6, spawn.dir, goal, 1800);
     const highwayOpen = spawnRoll.outcome === 'goal';
 
@@ -916,7 +954,7 @@ export class BurrowSim {
 
     for (const c of this.critters) {
       if (c.state === 'dead' || c.state === 'exited') continue;
-      const goal = this.map.goals[c.team];
+      const goal = this.goals[c.team];
       if (Math.abs(c.x - goal.x) < 16 && Math.abs(c.y - (goal.y + 6)) < 24) {
         c.state = 'exited';
         this.teams[c.team].exited++;
@@ -1091,7 +1129,7 @@ export class BurrowSim {
         for (const c of this.critters) {
           if (c.state === 'dead' || c.state === 'exited' || c.state === 'block') continue;
           if (Math.abs(c.x - h.x) < 11 && Math.abs(c.y - h.y) < 10 && c.vy >= -0.2) {
-            const pushDir = c.team === 0 ? -1 : 1;
+            const pushDir = -(c.dir || (c.team % 2 === 0 ? 1 : -1));
             c.state = 'fall'; c.fallStartY = c.y; c.vx = pushDir * 2.8; c.vy = -4.2; c.dir = pushDir;
             h.bounceAnim = 12; h.charges--;
             if (h.charges <= 0) { this.hazards.splice(i, 1); break; }
@@ -1114,48 +1152,43 @@ export class BurrowSim {
     }
 
     // Alive counts & prune
-    this.teams[0].alive = 0; this.teams[1].alive = 0;
+    for (const t of this.teams) t.alive = 0;
     for (const c of this.critters) if (c.state !== 'dead' && c.state !== 'exited') this.teams[c.team].alive++;
     if (this.tick % 60 === 0) this.critters = this.critters.filter(c => c.state !== 'dead' && c.state !== 'exited');
 
-    const p0Done = this.teams[0].spawnQueue === 0 && this.teams[0].alive === 0;
-    const p1Done = this.teams[1].spawnQueue === 0 && this.teams[1].alive === 0;
-    if (this.remainingTicks <= 0 || (p0Done && p1Done)) {
+    const allDone = this.teams.every(t => t.spawnQueue === 0 && t.alive === 0);
+    if (this.remainingTicks <= 0 || allDone) {
       this.ended = true;
-      this.endReason = this.remainingTicks <= 0 ? 'Time expired!' : 'All 200 critters resolved!';
-      const s0 = this.teams[0].exited, s1 = this.teams[1].exited;
-      if (s0 > s1 || (s0 === s1 && this.teams[0].alive > this.teams[1].alive)) this.winner = 0;
-      else if (s1 > s0 || (s0 === s1 && this.teams[1].alive > this.teams[0].alive)) this.winner = 1;
-      else this.winner = -1;
+      this.endReason = this.remainingTicks <= 0 ? 'Time expired!' : 'All 200 burrows resolved!';
+      this.winner = this.computeWinner();
     }
   }
 
   // Strictly filtered per-player snapshot — NEVER leaks enemy unused secret tools or enemy mines!
   getMatchStartFor(teamId) {
-    const enemy = this.teams[1 - teamId];
     return {
       type: 'match_start',
       teamId,
+      playerCount: this.playerCount,
+      crittersPerTeam: this.crittersPerTeam,
+      teamNames: this.teams.map(t => t.name),
       mapId: this.mapId,
       mapName: this.map.name,
-      spawns: this.map.spawns,
-      goals: this.map.goals,
+      spawns: this.spawns,
+      goals: this.goals,
       wind: Number(this.wind.toFixed(3)),
-      myTools: this.teams[teamId].tools.map(t => ({ id: t.id, count: t.count, secret: t.secret })),
-      enemySecrets: enemy.tools.slice(3).map(t => ({ revealed: t.revealed, id: t.revealed ? t.id : null }))
+      myTools: this.teams[teamId].tools.map(t => ({ id: t.id, count: t.count, secret: t.secret }))
     };
   }
 
   getSnapshotFor(teamId, terrainOps, events) {
-    const enemy = this.teams[1 - teamId];
     return {
       type: 'state',
       tick: this.tick,
       remainingTicks: this.remainingTicks,
       wind: Number(this.wind.toFixed(3)),
-      teams: this.teams.map(t => ({ exited: t.exited, alive: t.alive, queue: t.spawnQueue })),
+      teams: this.teams.map(t => ({ exited: t.exited, alive: t.alive, queue: t.spawnQueue, forfeited: t.forfeited })),
       myTools: this.teams[teamId].tools.map(t => ({ id: t.id, count: t.count, secret: t.secret })),
-      enemySecrets: enemy.tools.slice(3).map(t => ({ revealed: t.revealed, id: t.revealed ? t.id : null })),
       critters: this.critters
         .filter(c => c.state !== 'dead' && c.state !== 'exited')
         .map(c => [

@@ -9,7 +9,7 @@
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/png" href="/icon-192.png" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <title>Burrow Brawl — Global 1v1 Landscape</title>
+  <title>Burrow Brawl — 1v1 & 4P Chaos</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body { margin: 0; padding: 0; width: 100%; background: #060b16; color: #f8fafc; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -20,11 +20,18 @@
     .glass { background: rgba(10,16,30,0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(148,163,184,0.28); }
     .glass-strong { background: rgba(10,16,30,0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(148,163,184,0.34); }
     .top-bar { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; pointer-events: none; z-index: 22; }
-    .score-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+    .score-group { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .score-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,0.35); transition: opacity 0.2s, border-color 0.2s; }
+    .score-pill.compact { padding: 3px 7px; gap: 5px; border-radius: 10px; }
+    .score-pill.is-me { border-color: rgba(250,204,21,0.78); box-shadow: 0 0 0 1px rgba(250,204,21,0.35), 0 4px 14px rgba(0,0,0,0.35); }
+    .score-pill.is-out { opacity: 0.42; }
     .center-pill { display: inline-flex; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 12px; pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
-    .float-controls { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 36px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; z-index: 20; }
+    .float-controls { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 36px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: flex-start; gap: 6px; pointer-events: none; z-index: 20; }
     .btn-row { display: flex; align-items: center; gap: 4px; pointer-events: auto; flex-wrap: wrap; }
     .hud-btn { border-radius: 9px; padding: 4px 8px; font-size: 11px; line-height: 1.15; font-weight: 700; color: #f1f5f9; cursor: pointer; white-space: nowrap; }
+    .mode-pill { flex: 1; padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.32); background: rgba(15,23,42,0.72); color: #cbd5e1; font-weight: 800; font-size: 11px; cursor: pointer; transition: all 0.15s; }
+    .mode-pill.active-1v1 { border-color: #2dd4bf; background: rgba(20,184,166,0.28); color: #5eead4; box-shadow: 0 0 0 1px rgba(45,212,191,0.45); }
+    .mode-pill.active-4p { border-color: #c084fc; background: linear-gradient(135deg, rgba(168,85,247,0.34), rgba(56,189,248,0.26)); color: #f5d0fe; box-shadow: 0 0 0 1px rgba(192,132,252,0.5); }
     .dock-wrap { position: absolute; bottom: max(6px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(700px, calc(100% - max(14px, env(safe-area-inset-left) + env(safe-area-inset-right)))); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 25; }
     #toolHint { font-size: 10px; font-weight: 600; color: #e2e8f0; padding: 2px 10px; border-radius: 999px; background: rgba(10,16,30,0.72); border: 1px solid rgba(148,163,184,0.24); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     #toolDock { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; width: 100%; padding: 5px; border-radius: 16px; pointer-events: auto; background: rgba(8,13,24,0.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(148,163,184,0.32); box-shadow: 0 8px 26px rgba(0,0,0,0.5); }
@@ -41,8 +48,9 @@
     .map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 6px; max-height: 200px; overflow-y: auto; padding-right: 4px; text-align: left; }
     @media (max-width: 720px), (max-height: 480px) {
       #toolHint { display: none; }
-      .score-pill { padding: 3px 8px; border-radius: 10px; }
-      .center-pill { padding: 3px 9px; gap: 7px; border-radius: 10px; }
+      .score-pill { padding: 3px 7px; border-radius: 10px; }
+      .score-pill.compact { padding: 2px 5px; gap: 4px; }
+      .center-pill { padding: 3px 8px; gap: 6px; border-radius: 10px; }
       .float-controls { top: calc(max(5px, env(safe-area-inset-top)) + 32px); }
       .hud-btn { padding: 3px 6px; font-size: 10px; }
       #toolDock { padding: 4px; gap: 4px; border-radius: 14px; }
@@ -64,12 +72,19 @@
     <canvas id="gameCanvas" width="1280" height="640"></canvas>
 
     <div class="top-bar">
-      <div style="display:flex;justify-content:flex-start;min-width:0;">
-        <div class="glass score-pill">
+      <div class="score-group" style="justify-content:flex-start;">
+        <div id="t0Pill" class="glass score-pill">
           <span style="width:9px;height:9px;border-radius:999px;background:#2dd4bf;box-shadow:0 0 8px #2dd4bf;flex-shrink:0;"></span>
           <div style="line-height:1.1;">
-            <div id="t0Label" style="font-size:10px;font-weight:900;color:#5eead4;">MOSSKINS</div>
-            <div style="font-family:ui-monospace,monospace;font-size:11.5px;font-weight:800;white-space:nowrap;"><span id="p0Score">0</span>/100 <span style="color:#94a3b8;font-size:9.5px;margin-left:4px;"><span id="p0Alive">0</span> on · <span id="p0Queue">100</span></span></div>
+            <div id="t0Label" style="font-size:9.5px;font-weight:900;color:#5eead4;">MOSSKINS</div>
+            <div style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;white-space:nowrap;"><span id="p0Score">0</span>/<span id="p0Max">100</span> <span id="p0Meta" style="color:#94a3b8;font-size:9px;margin-left:3px;"><span id="p0Alive">0</span> on<span class="q-meta"> · <span id="p0Queue">100</span></span></span></div>
+          </div>
+        </div>
+        <div id="t2Pill" class="glass score-pill compact is-hidden">
+          <span style="width:8px;height:8px;border-radius:999px;background:#38bdf8;box-shadow:0 0 8px #38bdf8;flex-shrink:0;"></span>
+          <div style="line-height:1.1;">
+            <div id="t2Label" style="font-size:9.5px;font-weight:900;color:#7dd3fc;">FROSTIES</div>
+            <div style="font-family:ui-monospace,monospace;font-size:10.5px;font-weight:800;white-space:nowrap;"><span id="p2Score">0</span>/50 <span style="color:#94a3b8;font-size:9px;margin-left:2px;"><span id="p2Alive">0</span> on</span></div>
           </div>
         </div>
       </div>
@@ -77,14 +92,21 @@
         <div id="timerDisplay" style="font-family:ui-monospace,monospace;font-weight:900;font-size:14.5px;">03:00</div>
         <div style="display:flex;flex-direction:column;align-items:center;">
           <div style="display:flex;gap:4px;font-size:9.5px;font-family:ui-monospace,monospace;"><span style="color:#bae6fd;">WIND</span><span id="windText" style="font-weight:800;color:#7dd3fc;">CALM</span></div>
-          <div style="width:66px;height:4px;border-radius:999px;background:#0f172a;overflow:hidden;position:relative;margin-top:1px;"><div id="windBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#38bdf8,#a5f3fc);left:50%;width:0%;"></div></div>
+          <div style="width:62px;height:4px;border-radius:999px;background:#0f172a;overflow:hidden;position:relative;margin-top:1px;"><div id="windBar" style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#38bdf8,#a5f3fc);left:50%;width:0%;"></div></div>
         </div>
       </div>
-      <div style="display:flex;justify-content:flex-end;min-width:0;">
-        <div class="glass score-pill" style="text-align:right;">
+      <div class="score-group" style="justify-content:flex-end;">
+        <div id="t3Pill" class="glass score-pill compact is-hidden" style="text-align:right;">
           <div style="line-height:1.1;">
-            <div id="t1Label" style="font-size:10px;font-weight:900;color:#fdba74;">EMBERS</div>
-            <div style="font-family:ui-monospace,monospace;font-size:11.5px;font-weight:800;white-space:nowrap;"><span style="color:#94a3b8;font-size:9.5px;margin-right:4px;"><span id="p1Queue">100</span> · <span id="p1Alive">0</span> on</span> <span id="p1Score">0</span>/100</div>
+            <div id="t3Label" style="font-size:9.5px;font-weight:900;color:#d8b4fe;">VOLTS</div>
+            <div style="font-family:ui-monospace,monospace;font-size:10.5px;font-weight:800;white-space:nowrap;"><span style="color:#94a3b8;font-size:9px;margin-right:2px;"><span id="p3Alive">0</span> on</span> <span id="p3Score">0</span>/50</div>
+          </div>
+          <span style="width:8px;height:8px;border-radius:999px;background:#c084fc;box-shadow:0 0 8px #c084fc;flex-shrink:0;"></span>
+        </div>
+        <div id="t1Pill" class="glass score-pill" style="text-align:right;">
+          <div style="line-height:1.1;">
+            <div id="t1Label" style="font-size:9.5px;font-weight:900;color:#fdba74;">EMBERS</div>
+            <div style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;white-space:nowrap;"><span id="p1Meta" style="color:#94a3b8;font-size:9px;margin-right:3px;"><span class="q-meta"><span id="p1Queue">100</span> · </span><span id="p1Alive">0</span> on</span> <span id="p1Score">0</span>/<span id="p1Max">100</span></div>
           </div>
           <span style="width:9px;height:9px;border-radius:999px;background:#fb923c;box-shadow:0 0 8px #fb923c;flex-shrink:0;"></span>
         </div>
@@ -101,14 +123,13 @@
         <button id="forfeitHudBtn" class="glass hud-btn is-hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.5);">🏳 Forfeit</button>
         <button id="lobbyBtn" class="glass hud-btn">Menu</button>
       </div>
-      <div id="enemySecrets" class="btn-row"></div>
     </div>
 
     <!-- Animated Burrows Lobby Overlay -->
     <div id="lobbyOverlay" class="overlay" style="background:radial-gradient(circle at 50% 48%, rgba(6,11,22,0.28), rgba(6,11,22,0.7));">
-      <div class="glass-strong" style="border-radius:22px;padding:12px 16px 14px 16px;width:100%;max-width:450px;text-align:center;border-color:rgba(45,212,191,0.45);">
-        <div style="display:flex;justify-content:center;margin-bottom:2px;">
-          <svg viewBox="0 0 220 52" width="210" height="48" style="overflow:visible;">
+      <div class="glass-strong" style="border-radius:22px;padding:10px 15px 12px 15px;width:100%;max-width:456px;text-align:center;border-color:rgba(45,212,191,0.45);">
+        <div style="display:flex;justify-content:center;margin-bottom:1px;">
+          <svg viewBox="0 0 220 52" width="200" height="44" style="overflow:visible;">
             <defs>
               <linearGradient id="mG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a16236"/><stop offset="100%" stop-color="#5c361c"/></linearGradient>
               <clipPath id="hL"><rect x="14" y="-6" width="68" height="48"/></clipPath>
@@ -132,7 +153,7 @@
             </g></g>
             <path d="M 18 48 Q 48 34 78 48 Z" fill="url(#mG)"/><path d="M 22 45 Q 48 35 74 45" fill="none" stroke="#4ade80" stroke-width="2.6" stroke-linecap="round"/>
             <rect x="92" y="24" width="36" height="17" rx="8.5" fill="rgba(15,23,42,0.92)" stroke="#38bdf8" stroke-width="1.3"/>
-            <text x="110" y="36" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="900" font-family="sans-serif">1v1</text>
+            <text id="logoModeBadge" x="110" y="36" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="900" font-family="sans-serif">1v1</text>
             <ellipse cx="172" cy="43" rx="24" ry="7.5" fill="#0f172a"/>
             <g clip-path="url(#hR)"><g class="mascot-right">
               <circle cx="161" cy="27" r="4" fill="#fb923c" stroke="#0b1020" stroke-width="1.5"/>
@@ -151,13 +172,17 @@
             <path d="M 142 48 Q 172 34 202 48 Z" fill="url(#mG)"/><path d="M 146 45 Q 172 35 198 45" fill="none" stroke="#fb923c" stroke-width="2.6" stroke-linecap="round"/>
           </svg>
         </div>
-        <div style="font-size:21px;font-weight:900;background:linear-gradient(90deg,#5eead4,#fff,#fdba74);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">BURROW BRAWL</div>
-        <div style="display:flex;gap:6px;margin:6px 0;">
+        <div style="font-size:20px;font-weight:900;background:linear-gradient(90deg,#5eead4,#fff,#fdba74);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">BURROW BRAWL</div>
+        <div style="display:flex;gap:6px;margin:5px 0 6px 0;">
+          <button id="mode1v1Btn" class="mode-pill active-1v1">⚔️ 1v1 Duel · 100 each</button>
+          <button id="mode4pBtn" class="mode-pill">🔥 4P Chaos · 50 each</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:6px;">
           <button id="openMapsBtn" class="sec-btn" style="flex:1.3;border-color:#2dd4bf;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🗺 <span id="selectedMapLabel">Twin Ridge Valley</span> (22)</button>
           <button id="cycleTrackLobbyBtn" class="sec-btn" style="flex:1;color:#fde047;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 <span id="trackNameLabel">Neon Burrow</span></button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
-          <button id="soloBtn" class="primary-btn">🤖 Solo vs AI (Instant)</button>
+          <button id="soloBtn" class="primary-btn">🤖 Solo 1v1 vs AI</button>
           <button id="quickBtn" class="sec-btn" style="border-color:#2dd4bf;color:#5eead4;">🌍 Global 1v1 Match</button>
         </div>
         <div style="display:flex;gap:6px;margin-bottom:6px;">
@@ -165,13 +190,16 @@
           <input id="codeInput" class="code-input" maxlength="4" placeholder="CODE" />
           <button id="joinRoomBtn" class="sec-btn" style="color:#5eead4;">Join</button>
         </div>
-        <div id="inviteBox" class="is-hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:12px;padding:7px 10px;margin-bottom:6px;background:rgba(15,23,42,0.88);border:1px solid rgba(45,212,191,0.45);">
-          <span style="font-family:ui-monospace,monospace;font-size:15px;font-weight:900;letter-spacing:0.2em;color:#fde047;">CODE: <span id="inviteCodeBig">----</span></span>
-          <button id="copyInviteBtn" class="sec-btn" style="color:#5eead4;border-color:rgba(45,212,191,0.5);">📋 Copy / Share Link</button>
+        <div id="inviteBox" class="is-hidden" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;border-radius:12px;padding:7px 10px;margin-bottom:6px;background:rgba(15,23,42,0.88);border:1px solid rgba(45,212,191,0.45);">
+          <span style="font-family:ui-monospace,monospace;font-size:14px;font-weight:900;letter-spacing:0.16em;color:#fde047;">CODE: <span id="inviteCodeBig">----</span> <span id="inviteCountBadge" style="letter-spacing:0;font-size:11px;color:#7dd3fc;"></span></span>
+          <div style="display:flex;gap:5px;">
+            <button id="startRoomNowBtn" class="primary-btn is-hidden" style="width:auto;padding:5px 9px;font-size:11px;">▶ Start Now</button>
+            <button id="copyInviteBtn" class="sec-btn" style="color:#5eead4;border-color:rgba(45,212,191,0.5);padding:5px 8px;">📋 Share</button>
+          </div>
         </div>
         <button id="openPaywallBtn" class="pro-btn" style="margin-bottom:5px;">⭐ Remove Ads + Unlock 16 Pro Maps ($3.99)</button>
         <div id="midMatchRow" class="is-hidden" style="display:flex;gap:6px;margin-bottom:6px;"><button id="resumeMatchBtn" class="primary-btn" style="flex:1;padding:7px;">▶ Resume Match</button><button id="menuForfeitBtn" class="sec-btn" style="flex:1;border-color:rgba(244,63,94,0.6);color:#fda4af;">🏳 Forfeit / Exit</button></div>
-        <div id="lobbyStatus" style="font-size:10.5px;color:#94a3b8;min-height:14px;">Solo AI ready offline · Connecting to Global 1v1...</div>
+        <div id="lobbyStatus" style="font-size:10.5px;color:#94a3b8;min-height:14px;">Solo AI ready offline · Connecting to Global Arena...</div>
       </div>
     </div>
 
@@ -282,14 +310,29 @@
 
   const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d'), appShell = document.getElementById('appShell');
   const lobbyOverlay = document.getElementById('lobbyOverlay'), endOverlay = document.getElementById('endOverlay'), mapModal = document.getElementById('mapModal'), paywallModal = document.getElementById('paywallModal'), forfeitModal = document.getElementById('forfeitModal'), forfeitHudBtn = document.getElementById('forfeitHudBtn'), midMatchRow = document.getElementById('midMatchRow');
-  const lobbyStatus = document.getElementById('lobbyStatus'), roomBadge = document.getElementById('roomBadge'), toolDock = document.getElementById('toolDock'), toolHint = document.getElementById('toolHint'), enemySecretsEl = document.getElementById('enemySecrets');
+  const lobbyStatus = document.getElementById('lobbyStatus'), roomBadge = document.getElementById('roomBadge'), toolDock = document.getElementById('toolDock'), toolHint = document.getElementById('toolHint');
+
+  const TEAM_NAMES = ['Mosskins', 'Embers', 'Frosties', 'Volts'];
+  const TEAM_COLORS = ['#5eead4', '#fdba74', '#7dd3fc', '#d8b4fe'];
+  const FOUR_P_SPAWNS = [
+    { x: 36,  y: 86,  dir: 1 },
+    { x: 604, y: 86,  dir: -1 },
+    { x: 114, y: 222, dir: 1 },
+    { x: 526, y: 222, dir: -1 }
+  ];
+  const FOUR_P_GOALS = [
+    { x: 594, y: 240 },
+    { x: 46,  y: 240 },
+    { x: 524, y: 98 },
+    { x: 116, y: 98 }
+  ];
 
   let MAP_DATA = { maps: [], biomes: {} }, currentMapDef = null, isPro = false, matchesPlayed = 0;
   let ws = null, wsConnected = false, wsRetryMs = 2000;
   let localSim = null, localLoop = null;
-  let myTeam = 0, mapId = 0, selectedMapChoice = 0, inMatch = false;
+  let myTeam = 0, mapId = 0, selectedMapChoice = 0, selectedPlayerCount = 2, playerCount = 2, inMatch = false;
   let spawns = [{x:40,y:108,dir:1},{x:600,y:176,dir:-1}], goals = [{x:592,y:126},{x:48,y:224}];
-  let myTools = [], enemySecrets = [], critters = [], projectiles = [], hazards = [], zones = [], popups = [], particles = [];
+  let myTools = [], critters = [], projectiles = [], hazards = [], zones = [], popups = [], particles = [];
   let wind = 0.25, remainingTicks = 5400, selectedSlot = 0, animTime = 0, shake = 0, currentInviteCode = '', lastBackTap = 0;
   const pointer = { x: W / 2, y: H / 2, down: false, inside: false, anchor: null, digAngle: 0, mvx: 0, mvy: 0 };
   const weatherParts = Array.from({ length: 48 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 1.8, sp: 0.4 + Math.random() * 1.1, ph: Math.random() * 6.28 }));
@@ -340,10 +383,25 @@
         if (dx * dx + dy * dy <= lim * lim) { const c = grid[y * W + x]; if (onlyDirt ? c === DIRT : (c === DIRT || c === EMPTY)) grid[y * W + x] = ROCK; }
       }
   }
-  function buildMapById(id) {
+  function apply4PlayerPadsClient() {
+    const clearCircle = (cx, cy, r) => {
+      const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
+      const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 26, Math.ceil(cy + r));
+      const r2 = r * r;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) grid[y * W + x] = EMPTY;
+    };
+    const pad = (cx, y, w = 52) => {
+      const x0 = Math.max(6, Math.round(cx - w / 2)), x1 = Math.min(W - 7, Math.round(cx + w / 2));
+      for (let yy = Math.max(6, y); yy < Math.min(H - 8, y + 7); yy++) for (let xx = x0; xx <= x1; xx++) grid[yy * W + xx] = STEEL;
+    };
+    for (const sp of FOUR_P_SPAWNS) { clearCircle(sp.x, sp.y + 4, 22); pad(sp.x, sp.y + 22, 50); }
+    for (const gl of FOUR_P_GOALS)  { clearCircle(gl.x, gl.y - 2, 22); pad(gl.x, gl.y + 12, 54); }
+  }
+  function buildMapById(id, pCount = selectedPlayerCount) {
     if (!MAP_DATA.maps.length) return;
     currentMapDef = MAP_DATA.maps[((id | 0) % MAP_DATA.maps.length + MAP_DATA.maps.length) % MAP_DATA.maps.length];
-    spawns = currentMapDef.spawns; goals = currentMapDef.goals;
+    spawns = pCount === 4 ? FOUR_P_SPAWNS : currentMapDef.spawns;
+    goals = pCount === 4 ? FOUR_P_GOALS : currentMapDef.goals;
     grid.fill(EMPTY); fillRect(0, 0, W, 6, STEEL); fillRect(0, H - 6, W, 6, STEEL); fillRect(0, 0, 6, H, STEEL); fillRect(W - 6, 0, 6, H, STEEL);
     for (const p of (currentMapDef.polys || [])) fillPoly(p, DIRT);
     for (const [cx, cy, r] of (currentMapDef.carves || [])) {
@@ -355,6 +413,7 @@
     for (const [rx, ry, rr, only] of (currentMapDef.rocks || [])) fillRock(rx, ry, rr, only);
     for (const [hx, hy, hw, hh] of (currentMapDef.hazards || [[6, H - 22, W - 12, 16]])) fillRect(hx, hy, hw, hh, HAZARD);
     for (const [sx, sy, sw, sh] of (currentMapDef.steel || [])) fillRect(sx, sy, sw, sh, STEEL);
+    if (pCount === 4) apply4PlayerPadsClient();
     paintTerrain(0, 0, W - 1, H - 1);
   }
   function paintTerrain(x0, y0, x1, y1) {
@@ -413,6 +472,46 @@
     }
   }
 
+  function updateModeUI() {
+    const is4 = selectedPlayerCount === 4;
+    document.getElementById('mode1v1Btn').className = `mode-pill${!is4 ? ' active-1v1' : ''}`;
+    document.getElementById('mode4pBtn').className = `mode-pill${is4 ? ' active-4p' : ''}`;
+    document.getElementById('logoModeBadge').textContent = is4 ? '4P' : '1v1';
+    document.getElementById('soloBtn').textContent = is4 ? '🤖 4P Chaos vs 3 Bots' : '🤖 Solo 1v1 vs AI';
+    document.getElementById('quickBtn').textContent = is4 ? '🌍 Global 4P Chaos' : '🌍 Global 1v1 Match';
+    document.getElementById('createRoomBtn').textContent = is4 ? '🤝 4P Squad Room' : '🤝 Invite Friend';
+    if (!inMatch) {
+      playerCount = selectedPlayerCount;
+      configureScoreHud(playerCount, 0);
+      buildMapById(selectedMapChoice, selectedPlayerCount);
+    }
+  }
+
+  function configureScoreHud(pCount, myTid) {
+    const is4 = pCount === 4;
+    const maxC = is4 ? 50 : 100;
+    document.getElementById('p0Max').textContent = maxC;
+    document.getElementById('p1Max').textContent = maxC;
+    document.getElementById('t2Pill').classList.toggle('is-hidden', !is4);
+    document.getElementById('t3Pill').classList.toggle('is-hidden', !is4);
+    document.getElementById('t0Pill').classList.toggle('compact', is4);
+    document.getElementById('t1Pill').classList.toggle('compact', is4);
+    document.querySelectorAll('.q-meta').forEach(el => el.classList.toggle('is-hidden', is4));
+    for (let i = 0; i < 4; i++) {
+      const pill = document.getElementById(`t${i}Pill`);
+      if (!pill) continue;
+      pill.classList.toggle('is-me', inMatch && i === myTid);
+      pill.classList.remove('is-out');
+      const lbl = document.getElementById(`t${i}Label`);
+      if (!lbl) continue;
+      const base = TEAM_NAMES[i].toUpperCase();
+      if (!inMatch) lbl.textContent = base;
+      else if (i === myTid) lbl.textContent = is4 ? `YOU · ${base.slice(0, 4)}` : `YOU · ${base}`;
+      else if (!is4 && (localSim || vsBotMatch) && !quickBotMatch) lbl.textContent = `${base} · AI`;
+      else lbl.textContent = base;
+    }
+  }
+
   function updateProUI() {
     const price = Native.getPriceLabel();
     document.getElementById('openPaywallBtn').textContent = isPro ? '👑 PRO UNLOCKED — Ad-Free + All 22 Maps' : `⭐ Remove Ads + Unlock 16 Pro Maps (${price})`;
@@ -432,7 +531,7 @@
       card.onclick = () => {
         AudioFX.unlock(); AudioFX.click();
         if (locked) { showPaywall(`"${m.name}" (${B.name}) is 1 of 16 Pro Maps! Unlock all 16 + remove ads for ${Native.getPriceLabel()}.`); return; }
-        selectedMapChoice = m.id; document.getElementById('selectedMapLabel').textContent = m.name; buildMapById(m.id); mapModal.classList.add('is-hidden'); renderMapGrid();
+        selectedMapChoice = m.id; document.getElementById('selectedMapLabel').textContent = m.name; buildMapById(m.id, selectedPlayerCount); mapModal.classList.add('is-hidden'); renderMapGrid();
       };
       mg.appendChild(card);
     }
@@ -454,37 +553,55 @@
     });
     const cur = myTools[selectedSlot]; if (cur && TOOLS[cur.id]) toolHint.textContent = TOOLS[cur.id].desc;
   }
-  function renderEnemySecrets() {
-    enemySecretsEl.innerHTML = enemySecrets.map(s => (s.revealed && s.id && TOOLS[s.id]) ? `<span class="glass hud-btn" style="color:#fdba74;border-color:rgba(251,146,60,0.7);">${TOOLS[s.id].icon} ${TOOLS[s.id].short}</span>` : `<span class="glass hud-btn" style="color:#cbd5e1;">? SECRET</span>`).join('');
-  }
 
-  // Unified message handler for BOTH Live WebSocket 1v1 AND Local Offline Solo AI!
+  // Unified message handler for BOTH Live WebSocket (1v1 & 4P Chaos) AND Local Offline Solo AI!
   function stopLocalSim() { if (localLoop) { clearInterval(localLoop); localLoop = null; } localSim = null; }
   function handleMatchMessage(msg) {
     if (msg.type === 'paywall_required') showPaywall(`"${msg.mapName}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`);
-    else if (msg.type === 'room_created') {
+    else if (msg.type === 'room_created' || msg.type === 'room_joined') {
       currentInviteCode = msg.code; document.getElementById('inviteCodeBig').textContent = msg.code;
+      const is4 = msg.playerCount === 4;
+      document.getElementById('inviteCountBadge').textContent = is4 ? `(${msg.joined || 1}/${msg.total || 4})` : '';
+      document.getElementById('startRoomNowBtn').classList.toggle('is-hidden', !(is4 && msg.teamId === 0));
       document.getElementById('inviteBox').classList.remove('is-hidden');
-      lobbyStatus.textContent = `Room ${msg.code} open! Share link or code with your friend.`; lobbyStatus.style.color = '#fde047';
-    } else if (msg.type === 'waiting_quick_match') { if (!quickDotsTimer) showQuickSearching(); }
-    else if (msg.type === 'error' || msg.type === 'opponent_left') { stopQuickSearching(); lobbyStatus.textContent = msg.message; lobbyStatus.style.color = '#fb7185'; }
-    else if (msg.type === 'rematch_status') { document.getElementById('rematchStatus').textContent = `Play Again ready (${msg.ready}/${msg.total}) — waiting on opponent...`; }
+      lobbyStatus.textContent = is4
+        ? `4P Room ${msg.code} (${msg.joined || 1}/4) — share code or tap Start Now to fill with Smart Bots!`
+        : `Room ${msg.code} open! Share link or code with your friend.`;
+      lobbyStatus.style.color = '#fde047';
+    } else if (msg.type === 'room_update') {
+      document.getElementById('inviteCountBadge').textContent = msg.playerCount === 4 ? `(${msg.joined}/${msg.total})` : '';
+      lobbyStatus.textContent = `4P Room ${msg.code}: ${msg.joined}/${msg.total} players joined!`; lobbyStatus.style.color = '#7dd3fc';
+    } else if (msg.type === 'waiting_quick_match') {
+      if (!quickDotsTimer) showQuickSearching(msg.playerCount || selectedPlayerCount, msg.joined || 1);
+      else if (msg.playerCount === 4) quickSearchJoined = msg.joined || 1;
+    } else if (msg.type === 'team_forfeited') {
+      const pill = document.getElementById(`t${msg.teamId}Pill`);
+      if (pill) pill.classList.add('is-out');
+      popups.push({ x: W / 2, y: 50, text: `🏳 ${msg.teamName} ${msg.reason || 'forfeited'}!`, color: '#fda4af', life: 64 });
+    } else if (msg.type === 'error' || msg.type === 'opponent_left') { stopQuickSearching(); lobbyStatus.textContent = msg.message; lobbyStatus.style.color = '#fb7185'; }
+    else if (msg.type === 'rematch_status') { document.getElementById('rematchStatus').textContent = `Play Again ready (${msg.ready}/${msg.total}) — waiting on players...`; }
     else if (msg.type === 'match_start') {
       cancelQuickWait();
+      document.getElementById('inviteBox').classList.add('is-hidden');
       quickBotMatch = Boolean(msg.quickBot) || Boolean(localSim && localQuickBot); vsBotMatch = Boolean(msg.vsBot);
+      playerCount = msg.playerCount === 4 ? 4 : 2;
       inMatch = true; myTeam = msg.teamId; mapId = msg.mapId; spawns = msg.spawns; goals = msg.goals; wind = msg.wind;
-      myTools = msg.myTools; enemySecrets = msg.enemySecrets; critters = []; projectiles = []; hazards = []; zones = [];
-      buildMapById(mapId);
-      document.getElementById('t0Label').textContent = myTeam === 0 ? 'YOU · MOSSKINS' : 'MOSSKINS';
-      document.getElementById('t1Label').textContent = myTeam === 1 ? 'YOU · EMBERS' : ((localSim || msg.vsBot) && !quickBotMatch ? 'EMBERS · AI' : 'EMBERS');
-      roomBadge.textContent = `${msg.roomCode || 'LIVE'} · ${msg.mapName}`;
+      myTools = msg.myTools; critters = []; projectiles = []; hazards = []; zones = [];
+      buildMapById(mapId, playerCount);
+      configureScoreHud(playerCount, myTeam);
+      roomBadge.textContent = `${playerCount === 4 ? '4P · ' : ''}${msg.roomCode || 'LIVE'} · ${msg.mapName}`;
       lobbyOverlay.classList.add('is-hidden'); endOverlay.classList.add('is-hidden'); forfeitModal.classList.add('is-hidden'); forfeitHudBtn.classList.remove('is-hidden'); midMatchRow.classList.remove('is-hidden');
-      AudioFX.startMusic('normal'); updateTrackLabel(true); renderDock(); renderEnemySecrets();
+      AudioFX.startMusic('normal'); updateTrackLabel(true); renderDock();
     } else if (msg.type === 'state') {
       remainingTicks = msg.remainingTicks; wind = msg.wind; if (remainingTicks <= 900) AudioFX.setIntensity('clutch');
-      myTools = msg.myTools; enemySecrets = msg.enemySecrets; critters = msg.critters; projectiles = msg.projectiles; hazards = msg.hazards; zones = msg.zones;
-      document.getElementById('p0Score').textContent = msg.teams[0].exited; document.getElementById('p0Alive').textContent = msg.teams[0].alive; document.getElementById('p0Queue').textContent = msg.teams[0].queue;
-      document.getElementById('p1Score').textContent = msg.teams[1].exited; document.getElementById('p1Alive').textContent = msg.teams[1].alive; document.getElementById('p1Queue').textContent = msg.teams[1].queue;
+      myTools = msg.myTools; critters = msg.critters; projectiles = msg.projectiles; hazards = msg.hazards; zones = msg.zones;
+      msg.teams.forEach((t, i) => {
+        const sc = document.getElementById(`p${i}Score`), al = document.getElementById(`p${i}Alive`), qu = document.getElementById(`p${i}Queue`), pl = document.getElementById(`t${i}Pill`);
+        if (sc) sc.textContent = t.exited;
+        if (al) al.textContent = t.alive;
+        if (qu) qu.textContent = t.queue;
+        if (pl && t.forfeited) pl.classList.add('is-out');
+      });
       const secs = Math.ceil(remainingTicks / 30); document.getElementById('timerDisplay').textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
       const st = Math.round(Math.abs(wind) * 20), wb = document.getElementById('windBar'); document.getElementById('windText').textContent = st <= 1 ? 'CALM' : (wind > 0 ? `►${st}` : `◄${st}`);
       const pct = Math.min(50, Math.abs(wind) * 38); wb.style.left = wind >= 0 ? '50%' : `${50 - pct}%`; wb.style.width = `${pct}%`;
@@ -498,31 +615,45 @@
         else if (e.type === 'vortex') { AudioFX.vortex(); shake = Math.min(6, shake + 3); popups.push({ x: e.x, y: e.y - 14, text: 'VORTEX!', color: '#f0abfc', life: 42 }); }
         else if (e.type === 'turbo') { AudioFX.turbo(); popups.push({ x: e.x, y: e.y - 14, text: '2× HASTE!', color: '#fde047', life: 44 }); }
         else if (e.type === 'drill_spark') Sprites.spawnDrillSparks(particles, e.x, e.y);
-        else if (e.type === 'exit') { AudioFX.exit(e.team === myTeam); const gl = goals[e.team]; if (gl) { Sprites.spawnExitBurst(particles, gl.x, gl.y, e.team); popups.push({ x: gl.x, y: gl.y - 16, text: '+1', color: e.team === 0 ? '#5eead4' : '#fdba74', life: 34 }); } }
-        else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); popups.push({ x: W / 2, y: 46, text: `ENEMY USED ${e.toolId.toUpperCase()}!`, color: '#fdba74', life: 64 }); }
+        else if (e.type === 'exit') { AudioFX.exit(e.team === myTeam); const gl = goals[e.team]; if (gl) { Sprites.spawnExitBurst(particles, gl.x, gl.y, e.team); popups.push({ x: gl.x, y: gl.y - 16, text: '+1', color: TEAM_COLORS[e.team] || '#5eead4', life: 34 }); } }
+        else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); const tn = (TEAM_NAMES[e.team] || 'RIVAL').toUpperCase(); popups.push({ x: W / 2, y: 46, text: `${tn} USED ${e.toolId.toUpperCase()}!`, color: TEAM_COLORS[e.team] || '#fdba74', life: 56 }); }
       }
-      renderDock(); renderEnemySecrets();
+      renderDock();
     } else if (msg.type === 'match_end') {
       inMatch = false; forfeitHudBtn.classList.add('is-hidden'); midMatchRow.classList.add('is-hidden'); forfeitModal.classList.add('is-hidden'); matchesPlayed++; AudioFX.setIntensity('lobby'); AudioFX.nextTrack(); updateTrackLabel(false);
+      const pCount = msg.playerCount || msg.scores.length || 2;
+      const tNames = msg.teamNames || TEAM_NAMES.slice(0, pCount);
       const won = msg.winner === myTeam, draw = msg.winner === -1; if (!draw) AudioFX.fanfare(won);
-      document.getElementById('endTitle').textContent = draw ? 'Draw!' : won ? 'Victory!' : 'Defeat!';
-      document.getElementById('endTitle').style.color = draw ? '#fff' : won ? '#2dd4bf' : '#fb923c';
-      document.getElementById('endScore').textContent = `${msg.scores[0]}  vs  ${msg.scores[1]}`;
+      document.getElementById('endTitle').textContent = draw ? 'Draw!' : won ? 'Victory!' : (pCount === 4 ? `${tNames[msg.winner] || 'Rival'} Win!` : 'Defeat!');
+      document.getElementById('endTitle').style.color = draw ? '#fff' : won ? '#2dd4bf' : (TEAM_COLORS[msg.winner] || '#fb923c');
+      if (pCount === 4) {
+        const ranked = msg.scores.map((sc, i) => ({ i, name: tNames[i], sc })).sort((a, b) => (b.i === msg.winner ? 1 : 0) - (a.i === msg.winner ? 1 : 0) || b.sc - a.sc);
+        document.getElementById('endScore').innerHTML = ranked.map(r => `<span style="display:inline-block;margin:2px 4px;padding:2px 7px;border-radius:8px;background:rgba(15,23,42,0.85);font-size:12px;color:${TEAM_COLORS[r.i]};border:1px solid ${r.i === myTeam ? '#fde047' : 'rgba(148,163,184,0.28)'};">${r.i === msg.winner ? '👑 ' : ''}${r.name} ${r.sc}</span>`).join('');
+      } else {
+        document.getElementById('endScore').textContent = `${msg.scores[0]}  vs  ${msg.scores[1]}`;
+      }
       document.getElementById('endReason').textContent = msg.reason;
-      document.getElementById('endSecrets').textContent = `Mosskins secrets: ${msg.allSecrets[0].join(', ')} · Embers secrets: ${msg.allSecrets[1].join(', ')}`;
+      document.getElementById('endSecrets').innerHTML = msg.allSecrets.map((sec, i) => `<span style="color:${TEAM_COLORS[i]};font-weight:700;">${tNames[i]}:</span> ${sec.join(', ')}`).join(' · ');
       document.getElementById('adNotice').textContent = isPro ? '👑 Ad-Free PRO Active' : '';
-      document.getElementById('rematchStatus').textContent = quickBotMatch ? 'No rivals were online, so a Burrow Bot stepped in — Play Again for another round!' : (localSim || vsBotMatch) ? 'Play Again jumps straight to the next arena!' : 'Play Again swaps sides & switches map!';
+      document.getElementById('rematchStatus').textContent = quickBotMatch ? 'Burrow Bots filled empty seats — Play Again for another round!' : (localSim || vsBotMatch) ? 'Play Again jumps straight to the next arena!' : (pCount === 4 ? 'Play Again launches the next 4P arena!' : 'Play Again swaps sides & switches map!');
       endOverlay.classList.remove('is-hidden');
       Native.onMatchCompleted();
     }
   }
 
   const QUICK_MATCH_BOT_MS = 8000;
-  let quickWaitTimer = null, quickDotsTimer = null, localQuickBot = false, quickBotMatch = false, vsBotMatch = false;
-  function showQuickSearching() {
+  let quickWaitTimer = null, quickDotsTimer = null, quickSearchJoined = 1, localQuickBot = false, quickBotMatch = false, vsBotMatch = false;
+  function showQuickSearching(pCount = selectedPlayerCount, joined = 1) {
     let n = 0, t0 = Date.now();
+    quickSearchJoined = joined;
     clearInterval(quickDotsTimer);
-    const tickDots = () => { n = (n + 1) % 4; const secs = Math.floor((Date.now() - t0) / 1000); lobbyStatus.textContent = `Finding opponent worldwide${'.'.repeat(n)}${' '.repeat(3 - n)} ${secs}s`; lobbyStatus.style.color = '#7dd3fc'; };
+    const tickDots = () => {
+      n = (n + 1) % 4; const secs = Math.floor((Date.now() - t0) / 1000);
+      lobbyStatus.textContent = pCount === 4
+        ? `Finding 4P Chaos squad (${quickSearchJoined}/4)${'.'.repeat(n)}${' '.repeat(3 - n)} ${secs}s`
+        : `Finding opponent worldwide${'.'.repeat(n)}${' '.repeat(3 - n)} ${secs}s`;
+      lobbyStatus.style.color = '#7dd3fc';
+    };
     tickDots(); quickDotsTimer = setInterval(tickDots, 450);
   }
   function stopQuickSearching() { clearInterval(quickDotsTimer); quickDotsTimer = null; }
@@ -535,7 +666,8 @@
     if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
     stopLocalSim();
     localQuickBot = Boolean(opts.quickBot);
-    localSim = new LocalBurrowSim(MAP_DATA, startMapId, { aiPace: localQuickBot ? 1.45 : 1 });
+    const pCount = opts.playerCount === 4 ? 4 : (opts.playerCount === 2 ? 2 : selectedPlayerCount);
+    localSim = new LocalBurrowSim(MAP_DATA, startMapId, { playerCount: pCount, aiPace: localQuickBot ? 1.45 : 1 });
     handleMatchMessage(localSim.getMatchStart());
     let snap = 0;
     localLoop = setInterval(() => {
@@ -550,7 +682,7 @@
     if (localSim && obj.type === 'use_tool') { localSim.applyTool(0, obj); return; }
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
     else if (obj.type === 'quick_match' || obj.type === 'create_room' || obj.type === 'join_room') {
-      lobbyStatus.textContent = 'Online 1v1 server offline — tap Solo vs AI to play right now!';
+      lobbyStatus.textContent = 'Online server offline — tap Solo vs AI to play right now!';
       lobbyStatus.style.color = '#fde047';
     }
   }
@@ -696,21 +828,28 @@
       ctx.strokeStyle = b.col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
       drawMini(cx, cy + 5, b.team, (b.pts[idx + 1][0] - b.pts[idx][0]) >= 0 ? 1 : -1, false, true);
     }
-    // 3. Cute peeking burrow mounds on both flanks!
-    const mounds = [
-      { x: 96, y: 132, team: 0, ph: 0 }, { x: 112, y: 244, team: 0, ph: 1.9 },
-      { x: 552, y: 232, team: 1, ph: 0.9 }, { x: 530, y: 136, team: 1, ph: 2.8 }
-    ];
+    // 3. Cute peeking burrow mounds on both flanks (shows Frosties & Volts too in 4P mode)!
+    const mounds = selectedPlayerCount === 4
+      ? [
+          { x: 96, y: 132, team: 0, ph: 0 }, { x: 112, y: 244, team: 2, ph: 1.9 },
+          { x: 552, y: 232, team: 3, ph: 0.9 }, { x: 530, y: 136, team: 1, ph: 2.8 }
+        ]
+      : [
+          { x: 96, y: 132, team: 0, ph: 0 }, { x: 112, y: 244, team: 0, ph: 1.9 },
+          { x: 552, y: 232, team: 1, ph: 0.9 }, { x: 530, y: 136, team: 1, ph: 2.8 }
+        ];
+    const rimCols = ['#4ade80', '#fb923c', '#38bdf8', '#c084fc'];
     for (const m of mounds) {
       const pop = Math.max(0, Math.sin(t * 2.2 + m.ph));
       ctx.save(); ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 14, 4.5, 0, 0, 6.28); ctx.fill();
-      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 16, m.y - 30, 32, 30); ctx.clip(); drawMini(m.x, m.y + 10 - pop * 16, m.team, m.team === 0 ? 1 : -1, false, false, true); ctx.restore(); }
+      if (pop > 0.08) { ctx.save(); ctx.beginPath(); ctx.rect(m.x - 16, m.y - 30, 32, 30); ctx.clip(); drawMini(m.x, m.y + 10 - pop * 16, m.team, m.team % 2 === 0 ? 1 : -1, false, false, true); ctx.restore(); }
       ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.arc(m.x, m.y + 3, 15, Math.PI, 0); ctx.fill();
-      ctx.strokeStyle = m.team === 0 ? '#4ade80' : '#fb923c'; ctx.lineWidth = 1.8;
+      ctx.strokeStyle = rimCols[m.team] || '#4ade80'; ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.arc(m.x, m.y + 2, 13.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.restore();
     }
     // 4. Happy gliding parachuters drifting down the flanks!
-    for (let i = 0; i < 2; i++) drawMini((i === 0 ? 78 : 562) + Math.sin(t * 0.55 + i * 2) * 34, 54 + ((t * 16 + i * 95) % 190), i, i === 0 ? 1 : -1, true);
+    const chuteTeams = selectedPlayerCount === 4 ? [2, 3] : [0, 1];
+    for (let i = 0; i < 2; i++) drawMini((i === 0 ? 78 : 562) + Math.sin(t * 0.55 + i * 2) * 34, 54 + ((t * 16 + i * 95) % 190), chuteTeams[i], i === 0 ? 1 : -1, true);
   }
 
   function draw() {
@@ -739,17 +878,17 @@
     }
 
     spawns.forEach((sp, tid) => {
-      const lbl = tid === myTeam ? 'YOU IN' : ((localSim || vsBotMatch) && !quickBotMatch ? 'AI IN' : 'FOE IN');
+      const lbl = tid === myTeam ? 'YOU IN' : (playerCount === 4 ? (TEAM_NAMES[tid] || `P${tid + 1}`).toUpperCase() : ((localSim || vsBotMatch) && !quickBotMatch ? 'AI IN' : 'FOE IN'));
       Sprites.drawSpawnBurrow(ctx, sp.x, sp.y, tid, sp.dir, animTime, wind, inMatch ? lbl : '');
     });
     goals.forEach((gl, tid) => {
-      const lbl = tid === myTeam ? 'YOUR HOME' : ((localSim || vsBotMatch) && !quickBotMatch ? 'AI HOME' : 'FOE HOME');
+      const lbl = tid === myTeam ? 'YOUR HOME' : (playerCount === 4 ? (TEAM_NAMES[tid] || `P${tid + 1}`).toUpperCase() : ((localSim || vsBotMatch) && !quickBotMatch ? 'AI HOME' : 'FOE HOME'));
       Sprites.drawGoalBurrow(ctx, gl.x, gl.y, tid, animTime, wind, inMatch ? lbl : '');
     });
     for (const z of zones) { Sprites.drawZone(ctx, z[0], z[1], z[2], z[3], z[4] || 0, animTime); }
     for (const h of hazards) { if (h[0] === 0) Sprites.drawMine(ctx, h[1], h[2], h[3], animTime); else Sprites.drawSpring(ctx, h[2], h[3], h[4] || 0, animTime); }
     for (const c of critters) {
-      // c = [id, team, x, y, dir, stateCode, hasChute, bombTimer, frozenTimer]
+      // c = [id, team, x, y, dir, stateCode, hasChute, bombTimer, frozenTimer, turboTimer]
       ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(c[2], c[3] + 0.5, 6.2, 1.9, 0, 0, 6.28); ctx.fill();
       Sprites.drawCritter(ctx, c[1], c[2], c[3], c[4], c[5], animTime * 0.555, { id: c[0], hasChute: c[6], bombTimer: c[7], frozenTimer: c[8], turboTimer: c[9] || 0, scale: 0.78 });
     }
@@ -766,6 +905,8 @@
     ctx.restore(); ctx.restore(); requestAnimationFrame(draw);
   }
 
+  document.getElementById('mode1v1Btn').onclick = () => { AudioFX.unlock(); AudioFX.click(); selectedPlayerCount = 2; updateModeUI(); };
+  document.getElementById('mode4pBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); selectedPlayerCount = 4; updateModeUI(); };
   document.getElementById('openMapsBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); renderMapGrid(); mapModal.classList.remove('is-hidden'); };
   document.getElementById('closeMapModalBtn').onclick = () => { AudioFX.click(); mapModal.classList.add('is-hidden'); };
   document.getElementById('openPaywallBtn').onclick = () => { AudioFX.unlock(); AudioFX.click(); showPaywall(); };
@@ -783,19 +924,21 @@
   };
   document.getElementById('nextSongBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic(inMatch ? 'normal' : 'lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
   document.getElementById('cycleTrackLobbyBtn').onclick = () => { AudioFX.unlock(); AudioFX.startMusic('lobby'); AudioFX.nextTrack(); updateTrackLabel(true); };
-  document.getElementById('soloBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); cancelQuickWait(); startOfflineSolo(selectedMapChoice); };
+  document.getElementById('soloBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); cancelQuickWait(); startOfflineSolo(selectedMapChoice, { playerCount: selectedPlayerCount }); };
   document.getElementById('quickBtn').onclick = () => {
     if (isPortraitBlocked) return;
     AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait();
     const def = MAP_DATA.maps[selectedMapChoice];
     if (def && def.premium && !isPro) { showPaywall(`"${def.name}" requires Burrow Brawl PRO (${Native.getPriceLabel()})!`); return; }
-    showQuickSearching();
-    if (ws && ws.readyState === 1) { send({ type: 'quick_match', mapId: selectedMapChoice, isPro }); return; }
-    // Server unreachable: after the same 8s search window, a Burrow Bot steps in offline.
+    const pCount = selectedPlayerCount;
+    showQuickSearching(pCount, 1);
+    if (ws && ws.readyState === 1) { send({ type: 'quick_match', mapId: selectedMapChoice, isPro, playerCount: pCount }); return; }
+    // Server unreachable: after the same 8s search window, Burrow Bots step in offline.
     const chosen = selectedMapChoice;
-    quickWaitTimer = setTimeout(() => { quickWaitTimer = null; stopQuickSearching(); startOfflineSolo(chosen, { quickBot: true }); }, QUICK_MATCH_BOT_MS);
+    quickWaitTimer = setTimeout(() => { quickWaitTimer = null; stopQuickSearching(); startOfflineSolo(chosen, { quickBot: true, playerCount: pCount }); }, QUICK_MATCH_BOT_MS);
   };
-  document.getElementById('createRoomBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'create_room', mapId: selectedMapChoice, isPro }); };
+  document.getElementById('createRoomBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'create_room', mapId: selectedMapChoice, isPro, playerCount: selectedPlayerCount }); };
+  document.getElementById('startRoomNowBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); send({ type: 'start_room' }); };
   document.getElementById('joinRoomBtn').onclick = () => { if (isPortraitBlocked) return; AudioFX.unlock(); AudioFX.click(); stopLocalSim(); cancelQuickWait(); send({ type: 'join_room', code: document.getElementById('codeInput').value }); };
   document.getElementById('rematchBtn').onclick = () => {
     AudioFX.unlock(); AudioFX.click();
@@ -804,7 +947,7 @@
       const curIdx = pool.findIndex(m => m.id === mapId);
       const nextId = pool[(curIdx + 1) % pool.length].id;
       selectedMapChoice = nextId; document.getElementById('selectedMapLabel').textContent = MAP_DATA.maps[nextId].name;
-      startOfflineSolo(nextId, { quickBot: localQuickBot });
+      startOfflineSolo(nextId, { quickBot: localQuickBot, playerCount });
     } else send({ type: 'rematch' });
   };
   document.getElementById('backLobbyBtn').onclick = () => { AudioFX.click(); stopLocalSim(); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); };
@@ -835,7 +978,7 @@
   });
   document.getElementById('copyInviteBtn').onclick = async () => {
     AudioFX.click(); const url = `${location.origin}${location.pathname}?join=${currentInviteCode}`;
-    try { if (navigator.share) await navigator.share({ title: 'Burrow Brawl 1v1', text: `Join my match! Code: ${currentInviteCode}`, url }); else if (navigator.clipboard) await navigator.clipboard.writeText(url); document.getElementById('copyInviteBtn').textContent = '✅ Link Copied!'; setTimeout(() => { document.getElementById('copyInviteBtn').textContent = '📋 Copy / Share Link'; }, 2000); } catch (_) {}
+    try { if (navigator.share) await navigator.share({ title: 'Burrow Brawl', text: `Join my ${selectedPlayerCount === 4 ? '4P Chaos' : '1v1'} match! Code: ${currentInviteCode}`, url }); else if (navigator.clipboard) await navigator.clipboard.writeText(url); document.getElementById('copyInviteBtn').textContent = '✅ Copied!'; setTimeout(() => { document.getElementById('copyInviteBtn').textContent = '📋 Share'; }, 2000); } catch (_) {}
   };
   document.getElementById('musicBtn').onclick = () => { const m = AudioFX.toggleMusic(); document.getElementById('musicBtn').style.opacity = m ? '0.45' : '1'; };
   document.getElementById('sfxBtn').onclick = () => { document.getElementById('sfxBtn').textContent = AudioFX.toggleSfx() ? '🔇' : '🔊'; };

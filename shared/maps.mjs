@@ -83,3 +83,38 @@ export function buildMapGrid(grid, mapDef, W, H, mats) {
   // Indestructible steel gate decks & bridges
   for (const [x, y, w, h] of (mapDef.steel || [])) fillRect(x, y, w, h, STEEL);
 }
+
+export const TEAM_NAMES = ['Mosskins', 'Embers', 'Frosties', 'Volts'];
+export const FOUR_P_SPAWNS = [
+  { x: 36,  y: 86,  dir: 1 },
+  { x: 604, y: 86,  dir: -1 },
+  { x: 114, y: 222, dir: 1 },
+  { x: 526, y: 222, dir: -1 }
+];
+export const FOUR_P_GOALS = [
+  { x: 594, y: 240 },
+  { x: 46,  y: 240 },
+  { x: 524, y: 98 },
+  { x: 116, y: 98 }
+];
+
+// Ensures clean breathing pockets & sturdy launch/goal steel decks for all 4 corners on any of the 22 maps!
+export function apply4PlayerPads(grid, W, H, mats) {
+  const { EMPTY, STEEL } = mats;
+  const clearCircle = (cx, cy, r) => {
+    const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
+    const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 26, Math.ceil(cy + r));
+    const r2 = r * r;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) grid[y * W + x] = EMPTY;
+    }
+  };
+  const pad = (cx, y, w = 52) => {
+    const x0 = Math.max(6, Math.round(cx - w / 2)), x1 = Math.min(W - 7, Math.round(cx + w / 2));
+    for (let yy = Math.max(6, y); yy < Math.min(H - 8, y + 7); yy++) {
+      for (let xx = x0; xx <= x1; xx++) grid[yy * W + xx] = STEEL;
+    }
+  };
+  for (const sp of FOUR_P_SPAWNS) { clearCircle(sp.x, sp.y + 4, 22); pad(sp.x, sp.y + 22, 50); }
+  for (const gl of FOUR_P_GOALS)  { clearCircle(gl.x, gl.y - 2, 22); pad(gl.x, gl.y + 12, 54); }
+}
