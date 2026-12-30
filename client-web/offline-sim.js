@@ -519,7 +519,7 @@ export class LocalBurrowSim {
       const px = x + dx * d, py = y + dy * d;
       const m = this.getMat(px, py);
       endX = px; endY = py;
-      if (m === DIRT) dirt++;
+      if (m === DIRT || m === STAIRS) dirt++;
       else if (m === ROCK) { rock++; break; }
       else if (m === STEEL) { steel++; break; }
       else if (m === HAZARD) { hazard++; break; }
@@ -528,26 +528,64 @@ export class LocalBurrowSim {
     return { dirt, rock, steel, hazard, brokeOut, endX, endY };
   }
 
+  aiScanDrill(x, y, maxDist = 96, step = 3) {
+    let solid = 0, steel = 0, hazard = 0, endY = y, brokeOut = false;
+    for (let d = step; d <= maxDist; d += step) {
+      const py = y + d;
+      const m = this.getMat(x, py);
+      endY = py;
+      if (m === DIRT || m === ROCK || m === STAIRS) solid++;
+      else if (m === STEEL) { steel++; break; }
+      else if (m === HAZARD) { hazard++; break; }
+      else if (solid >= 2) { brokeOut = true; break; }
+    }
+    return { solid, steel, hazard, brokeOut, endY };
+  }
+
+  aiMortarArcClear(sx, sy, vx, vy, targetX, targetY) {
+    let x = sx, y = sy, svx = vx, svy = vy;
+    for (let k = 0; k < 22; k++) {
+      svy += 0.19; svx += this.wind * 0.068; x += svx; y += svy;
+      if (Math.hypot(x - targetX, y - targetY) < 28) return true;
+      if (x < 6 || x > W - 6 || y < 6 || y > H - 6) return false;
+      if (k >= 2 && isSolid(this.getMat(x, y))) {
+        return Math.hypot(x - sx, y - sy) > 42 && Math.hypot(x - targetX, y - targetY) < 38;
+      }
+    }
+    return true;
+  }
+
+  // Ensures a bomb crater (~22px radius) won't breach into hazard/void beneath or destroy our own stairs
+  aiBombSafe(ai, x, y) {
+    if (y >= H - 52) return false;
+    for (let dy = 6; dy <= 38; dy += 4) {
+      if (this.getMat(x, y + dy) === HAZARD) return false;
+    }
+    if (this.aiRecentNear(ai, 'stairs', x, y, 34, 700)) return false;
+    return true;
+  }
+
   // Deep Ghost Rollout (up to 1500 steps) on the real terrain grid!
-  // Accurately detects if a route ALREADY reaches the goal, where it falls into hazard/splats, or where it stalls.
+  // Accurately detects if a route ALREADY reaches the goal, where it falls into hazard/splats, its closest frontier `bestPt`, or where it hits a wall.
   aiSimulateGhost(sx, sy, sdir, goal, maxSteps = 1400) {
     let x = sx, y = sy, dir = sdir, state = 'walk', vx = 0, vy = 0, fallStartY = sy;
     let bestDist = Math.hypot(x - goal.x, y - goal.y);
-    let lastEdge = null, firstWall = null, turns = 0;
+    let bestPt = { x, y, dir };
+    let lastEdge = null, edges = [], firstWall = null, turns = 0;
     const blockers = this.critters.filter(c => c.state === 'block');
 
     for (let step = 0; step < maxSteps; step++) {
       const d = Math.hypot(x - goal.x, y - goal.y);
-      if (d < bestDist) bestDist = d;
+      if (d < bestDist && state === 'walk') { bestDist = d; bestPt = { x, y, dir }; }
       if (Math.abs(x - goal.x) < 16 && Math.abs(y - (goal.y + 6)) < 24) {
-        return { outcome: 'goal', bestDist: 0, x, y, dir, lastEdge, firstWall, steps: step };
+        return { outcome: 'goal', bestDist: 0, bestPt, x, y, dir, lastEdge, edges, firstWall, steps: step };
       }
       if (this.getMat(x, y) === HAZARD || this.getMat(x, y + 1) === HAZARD) {
-        return { outcome: 'hazard', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
+        return { outcome: 'hazard', bestDist, bestPt, x, y, dir, lastEdge, edges, firstWall, steps: step };
       }
       if (state === 'fall') {
         if (isSolid(this.getMat(x, y + 1)) && vy >= 0) {
-          if (y - fallStartY > this.lethalFall) return { outcome: 'splat', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
+          if (y - fallStartY > this.lethalFall) return { outcome: 'splat', bestDist, bestPt, x, y, dir, lastEdge, edges, firstWall, steps: step };
           vx = 0; vy = 0; state = 'walk'; continue;
         }
         vy = Math.min(4.6, vy + 0.23);
@@ -560,7 +598,7 @@ export class LocalBurrowSim {
           if (isSolid(this.getMat(x, ny + 1))) { y = Math.floor(ny); break; }
           y = ny;
         }
-        if (y > H - 4) return { outcome: 'hazard', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
+        if (y > H - 4) return { outcome: 'hazard', bestDist, bestPt, x, y, dir, lastEdge, edges, firstWall, steps: step };
         continue;
       }
       for (const b of blockers) {
@@ -570,6 +608,11 @@ export class LocalBurrowSim {
       }
       if (!isSolid(this.getMat(x, y + 1)) && !isSolid(this.getMat(x, y + 2))) {
         lastEdge = { x: x - dir * 5, y, dir };
+        const prevE = edges.length ? edges[edges.length - 1] : null;
+        if (!prevE || Math.hypot(lastEdge.x - prevE.x, lastEdge.y - prevE.y) > 18) {
+          edges.push(lastEdge);
+          if (edges.length > 6) edges.shift();
+        }
         state = 'fall'; fallStartY = y; vy = 0.25; continue;
       }
       const nx = x + dir * 0.85;
@@ -580,10 +623,18 @@ export class LocalBurrowSim {
           if (!isSolid(this.getMat(nx, y - up)) && !isSolid(this.getMat(nx, y - up - 5))) { x = nx; y -= up - 1; climbed = true; break; }
         }
         if (!climbed) {
-          if (!firstWall) {
-            const wm = this.getMat(nx + dir * 2, y - 5);
-            const wm2 = this.getMat(nx + dir * 5, y - 5);
-            firstWall = { x, y, dir, mat: (wm === ROCK || wm2 === ROCK) ? ROCK : wm };
+          if (!firstWall && (goal.x - x) * dir > -24) {
+            let wm = EMPTY;
+            for (const dy of [-2, -4, -6, -8]) {
+              for (const dx of [1, 3, 6]) {
+                const m = this.getMat(nx + dir * dx, y + dy);
+                if (m === ROCK) { wm = ROCK; break; }
+                if (m === STEEL && wm !== ROCK) wm = STEEL;
+                else if ((m === DIRT || m === STAIRS) && wm === EMPTY) wm = DIRT;
+              }
+              if (wm === ROCK) break;
+            }
+            if (wm !== EMPTY) firstWall = { x, y, dir, mat: wm };
           }
           dir *= -1; turns++;
         }
@@ -593,7 +644,7 @@ export class LocalBurrowSim {
         else if (!isSolid(this.getMat(x, y + 2)) && isSolid(this.getMat(x, y + 3))) y += 2;
       }
     }
-    return { outcome: turns >= 2 ? 'trapped' : 'timeout', bestDist, x, y, dir, lastEdge, firstWall, steps: maxSteps };
+    return { outcome: turns >= 2 ? 'trapped' : 'timeout', bestDist, bestPt, x, y, dir, lastEdge, edges, firstWall, steps: maxSteps };
   }
 
   aiRecentNear(ai, toolId, x, y, radius = 32, maxAge = 240) {
@@ -627,11 +678,11 @@ export class LocalBurrowSim {
     const enemyGoal = this.goals[enemyTeam];
     const myCritters = this.critters.filter(c => c.team === myTeam && c.state !== 'dead' && c.state !== 'exited');
     const enemyCritters = this.critters.filter(c => c.team !== myTeam && c.state !== 'dead' && c.state !== 'exited');
-    if (myCritters.length === 0) { ai.aiCooldown = 14; return; }
+    if (myCritters.length === 0) { ai.aiCooldown = 12; return; }
 
     const byGoal = [...myCritters].sort((a, b) => Math.hypot(a.x - goal.x, a.y - goal.y) - Math.hypot(b.x - goal.x, b.y - goal.y));
     const slotOf = (id) => ai.tools.findIndex(t => t.id === id && t.count > 0);
-    const clutch = (this.remainingTicks < 1350 || ai.exited < this.teams[enemyTeam].exited) ? 0.8 : 1.0;
+    const clutch = (this.remainingTicks < 1350 || ai.exited < this.teams[enemyTeam].exited) ? 0.78 : 1.0;
 
     // 1. INSTANT EMERGENCY: Parachute rescue if any critter is falling to splat/hazard
     const chuteIdx = slotOf('parachute');
@@ -640,9 +691,9 @@ export class LocalBurrowSim {
         if (c.state === 'fall' && !c.hasChute) {
           const drop = this.aiDropDepth(c.x, c.y, 140);
           const fallen = c.y - (c.fallStartY ?? c.y);
-          if (drop.hit === HAZARD || (fallen + drop.dist) > this.lethalFall - 6) {
+          if ((fallen + drop.dist) > this.lethalFall - 6 || (drop.hit === HAZARD && Math.abs(this.wind) > 0.15)) {
             if (this.applyTool(myTeam, { slot: chuteIdx, critterId: c.id })) {
-              ai.aiCooldown = 14; return;
+              ai.aiCooldown = 6; return;
             }
           }
         }
@@ -650,13 +701,15 @@ export class LocalBurrowSim {
     }
 
     const walkers = byGoal.filter(c => c.state === 'walk' && c.bombTimer === 0);
-    const activeWorkers = myCritters.filter(c => c.state === 'dig' || c.state === 'build').length;
+    const busyShaping = myCritters.some(c => c.state === 'dig' || c.state === 'build' || c.state === 'drill' || c.bombTimer > 0);
     const spawn = this.spawns[myTeam];
     const spawnRoll = this.aiSimulateGhost(spawn.x, spawn.y + 6, spawn.dir, goal, 1800);
+    const leadRoll = walkers.length > 0 ? this.aiSimulateGhost(walkers[0].x, walkers[0].y, walkers[0].dir, goal, 1400) : spawnRoll;
     const highwayOpen = spawnRoll.outcome === 'goal';
 
-    // 2. GRANDMASTER LOOKAHEAD PLANNER: fix the exact failure point of the army's highway!
-    if (!highwayOpen && walkers.length > 0 && activeWorkers === 0) {
+    let hoverWait = false;
+    // 2. GRANDMASTER LOOKAHEAD PLANNER v6: one clean terrain-shaping move at a time, ALWAYS at the frontier!
+    if (!highwayOpen && walkers.length > 0 && !busyShaping) {
       const digIdx = slotOf('dig');
       const stairIdx = slotOf('stairs');
       const bombIdx = slotOf('bomb');
@@ -665,212 +718,429 @@ export class LocalBurrowSim {
       const bridgeIdx = slotOf('bridge');
       const scoreRoll = (r) => (r.outcome === 'goal' ? -700 + r.steps * 0.06 : r.bestDist + (r.outcome === 'hazard' || r.outcome === 'splat' ? 320 : 0));
 
-      // 2A-0. IF ARMY BOUNCED OFF A ROCK/DIRT BARRIER ON ITS WAY TO GOAL (`spawnRoll.firstWall`), BREAK THROUGH IT!
-      if (spawnRoll.firstWall) {
-        const fw = spawnRoll.firstWall;
-        const headingToGoal = (goal.x - fw.x) * fw.dir > -20;
-        const atWall = walkers.find(c => c.dir === fw.dir && Math.abs(c.y - fw.y) <= 12 && Math.abs(c.x - fw.x) <= 18);
-        if (headingToGoal) {
-          const hasWallWorker = Boolean(atWall);
-          if (fw.mat === ROCK && stairIdx >= 0 && !this.aiRecentNear(ai, 'stairs', fw.x, fw.y, 28, 220)) {
-            // Check if stairs from ~12px before the boulder can climb cleanly over it!
-            const approach = walkers.find(c => { const dW = (fw.x - c.x) * fw.dir; return c.dir === fw.dir && Math.abs(c.y - fw.y) <= 10 && dW >= 6 && dW <= 20; });
-            if (approach) {
-              let sx = approach.x, sy = approach.y, steps = 0;
-              for (let st = 0; st < 28; st++) {
-                if (isSolid(this.getMat(sx + approach.dir * 6, sy - 7))) break;
-                sx += approach.dir * 2.3; sy -= 1.25; steps = st + 1;
-                if (st > 5 && isSolid(this.getMat(sx + approach.dir * 4, sy + 2))) break;
-              }
-              if (steps >= 7) {
-                if (this.applyTool(myTeam, { slot: stairIdx, critterId: approach.id })) {
-                  this.aiRecord(ai, 'stairs', approach.x, approach.y);
-                  ai.aiCooldown = 40; return;
-                }
-              }
-            }
+      // 2A. INSTANT STEEL BRIDGE across fatal chasm ONLY when heading toward goal!
+      const fatalEdges = [];
+      const addEdges = (roll) => {
+        if (roll.outcome !== 'hazard' && roll.outcome !== 'splat') return;
+        const list = (roll.edges && roll.edges.length) ? [...roll.edges].reverse() : (roll.lastEdge ? [roll.lastEdge] : []);
+        list.forEach((edge, idx) => {
+          if (!fatalEdges.some(fe => Math.hypot(fe.edge.x - edge.x, fe.edge.y - edge.y) < 10)) {
+            fatalEdges.push({ edge, roll, isPrimary: idx === 0 });
           }
-          if (fw.mat === ROCK && bombIdx >= 0 && !this.aiRecentNear(ai, 'bomb', fw.x, fw.y, 40, 240)) {
-            // Time the 90-tick (~75px walk) fuse so the bomber explodes RIGHT against the rock wall!
-            const bomber = walkers.find(c => { const dW = (fw.x - c.x) * fw.dir; return c.dir === fw.dir && Math.abs(c.y - fw.y) <= 14 && dW >= 46 && dW <= 76; });
-            if (bomber && bomber.y < H - 56) {
-              if (this.applyTool(myTeam, { slot: bombIdx, critterId: bomber.id })) {
-                this.aiRecord(ai, 'bomb', fw.x, fw.y);
-                ai.aiCooldown = 48; return;
-              }
-            }
-          }
-          if (hasWallWorker && fw.mat === DIRT && digIdx >= 0 && !this.aiRecentNear(ai, 'dig', atWall.x, atWall.y, 26, 200)) {
-            const ang = Math.atan2(Math.max(-24, Math.min(24, goal.y - atWall.y)), fw.dir * 48);
-            const ray = this.aiScanRay(atWall.x, atWall.y - 4, Math.cos(ang), Math.sin(ang), 60, 3);
-            if (ray.dirt >= 2 && ray.rock === 0 && ray.steel === 0 && ray.hazard === 0 && ray.endY < H - 36) {
-              if (this.applyTool(myTeam, { slot: digIdx, critterId: atWall.id, angle: ang })) {
-                this.aiRecord(ai, 'dig', atWall.x, atWall.y);
-                ai.aiCooldown = 40; return;
-              }
-            }
-          }
-        }
-      }
+        });
+      };
+      addEdges(spawnRoll);
+      addEdges(leadRoll);
 
-      // 2A. IF ARMY DIES AT A SPECIFIC CLIFF EDGE (`spawnRoll.lastEdge`), FIX THAT EXACT EDGE!
-      if ((spawnRoll.outcome === 'hazard' || spawnRoll.outcome === 'splat') && spawnRoll.lastEdge) {
-        const edges = [spawnRoll.lastEdge];
-        const leadRoll = this.aiSimulateGhost(walkers[0].x, walkers[0].y, walkers[0].dir, goal, 1200);
-        if ((leadRoll.outcome === 'hazard' || leadRoll.outcome === 'splat') && leadRoll.lastEdge) edges.push(leadRoll.lastEdge);
-        let atEdge = null, le = spawnRoll.lastEdge;
-        for (const e of edges) {
-          const hit = walkers.find(c => { const dLip = (e.x - c.x) * e.dir; return c.dir === e.dir && Math.abs(c.y - e.y) <= 12 && dLip >= -6 && dLip <= 6; });
-          if (hit) { atEdge = hit; le = e; break; }
-        }
-        if (atEdge) {
-          // Instant mortar-proof Steel Bridge across fatal chasm!
-          if (bridgeIdx >= 0 && !this.aiRecentNear(ai, 'bridge', atEdge.x + atEdge.dir * 22, atEdge.y + 1, 36, 240)) {
-            const bx = atEdge.x + atEdge.dir * 22, by = atEdge.y + 1;
+      if (bridgeIdx >= 0 && fatalEdges.length > 0) {
+        for (const { edge, roll, isPrimary } of fatalEdges) {
+          if (!isPrimary) continue;
+          if ((goal.x - edge.x) * edge.dir < -16) continue; // never bridge AWAY from goal!
+          const bx = Math.max(24, Math.min(W - 24, edge.x + edge.dir * 24));
+          const by = Math.max(24, Math.min(H - 30, edge.y + 1));
+          // Never seal off our own goal located directly below the gap!
+          if (Math.abs(bx - goal.x) < 56 && goal.y > by + 16) continue;
+          if (this.aiRecentNear(ai, 'bridge', bx, by, 40, 1200)) continue;
+          // Verify that walking off the far end of the Steel Bridge actually improves our path!
+          const farX = Math.max(10, Math.min(W - 10, bx + edge.dir * 27));
+          const farY = Math.max(16, by - 4);
+          if (isSolid(this.getMat(farX, farY)) && isSolid(this.getMat(farX, farY - 6))) continue; // don't bridge straight into a cliff face when stairs are needed!
+          const simAfter = this.aiSimulateGhost(farX, farY, edge.dir, goal, 1400);
+          if (simAfter.outcome === 'goal' || scoreRoll(simAfter) < scoreRoll(roll) - 14) {
             if (this.applyTool(myTeam, { slot: bridgeIdx, x: bx, y: by })) {
               this.aiRecord(ai, 'bridge', bx, by);
-              ai.aiCooldown = 34; return;
-            }
-          }
-          // Prefer STAIRS right at the fatal lip if building a bridge improves the rollout or moves closer to goal!
-          if (stairIdx >= 0 && !this.aiRecentNear(ai, 'stairs', atEdge.x, atEdge.y, 18, 160)) {
-            let sx = atEdge.x, sy = atEdge.y, steps = 0;
-            for (let st = 0; st < 30; st++) {
-              if (isSolid(this.getMat(sx + atEdge.dir * 6, sy - 7))) break;
-              sx += atEdge.dir * 2.3; sy -= 1.25; steps = st + 1;
-              if (sx < 10 || sx > W - 10 || sy < 16) break;
-              if (st > 4 && isSolid(this.getMat(sx + atEdge.dir * 4, sy + 2))) break;
-            }
-            if (steps >= 5) {
-              const simAfter = this.aiSimulateGhost(sx, sy, atEdge.dir, goal, 1400);
-              const curScore = scoreRoll(spawnRoll), newScore = scoreRoll(simAfter);
-              // Accept if it reaches goal, survives, or pushes across the gap closer to goal!
-              if (simAfter.outcome === 'goal' || newScore < curScore - 18 || Math.hypot(sx - goal.x, sy - goal.y) < Math.hypot(atEdge.x - goal.x, atEdge.y - goal.y) - 18) {
-                if (this.applyTool(myTeam, { slot: stairIdx, critterId: atEdge.id })) {
-                  this.aiRecord(ai, 'stairs', atEdge.x, atEdge.y);
-                  ai.aiCooldown = 36; return;
-                }
-              }
-            }
-          }
-          // Otherwise, if turning around with a BLOCKER saves the stream & leads closer to goal, place a Blocker!
-          if (blockIdx >= 0 && myCritters.length >= 3 && !this.aiRecentNear(ai, 'blocker', atEdge.x, atEdge.y, 32, 260)) {
-            const revRoll = this.aiSimulateGhost(atEdge.x - atEdge.dir * 6, atEdge.y, -atEdge.dir, goal, 1400);
-            if (scoreRoll(revRoll) < scoreRoll(spawnRoll) - 40) {
-              if (this.applyTool(myTeam, { slot: blockIdx, critterId: atEdge.id })) {
-                this.aiRecord(ai, 'blocker', atEdge.x, atEdge.y);
-                ai.aiCooldown = 36; return;
-              }
-            }
-          }
-        }
-        // Also check if a critter slightly behind the fatal edge can DIG down onto a safe lower island!
-        if (digIdx >= 0) {
-          const nearBack = walkers.find(c => Math.hypot(c.x - le.x, c.y - le.y) < 42 && !this.aiRecentNear(ai, 'dig', c.x, c.y, 26, 220));
-          if (nearBack) {
-            for (const ang of [Math.PI * 0.5, nearBack.dir > 0 ? 0.55 : Math.PI - 0.55, Math.atan2(goal.y - nearBack.y, goal.x - nearBack.x)]) {
-              const dx = Math.cos(ang), dy = Math.sin(ang);
-              const ray = this.aiScanRay(nearBack.x, nearBack.y - 2, dx, dy, 58, 3);
-              if (ray.dirt < 2 || ray.rock > 0 || ray.steel > 0 || ray.hazard > 0 || !ray.brokeOut || ray.endY > H - 36) continue;
-              const simAfter = this.aiSimulateGhost(ray.endX, ray.endY, Math.abs(dx) > 0.2 ? (dx >= 0 ? 1 : -1) : nearBack.dir, goal, 1400);
-              if (simAfter.outcome !== 'hazard' && simAfter.outcome !== 'splat' && scoreRoll(simAfter) < scoreRoll(spawnRoll) - 60) {
-                if (this.applyTool(myTeam, { slot: digIdx, critterId: nearBack.id, angle: ang })) {
-                  this.aiRecord(ai, 'dig', nearBack.x, nearBack.y);
-                  ai.aiCooldown = 36; return;
-                }
-              }
+              ai.aiCooldown = 14; return;
             }
           }
         }
       }
 
-      // 2B. IF ARMY IS TRAPPED OR STALLED (Ant-Farm, Volcano, Caves, Uphill), CARVE / CLIMB / BLAST TOWARD GOAL!
-      if (spawnRoll.outcome === 'trapped' || spawnRoll.outcome === 'timeout') {
-        let bestMove = null;
-        const baseScore = scoreRoll(spawnRoll);
-        for (const c of walkers.slice(0, 6)) {
-          // Try full-direction DIGGING toward goal (horizontal, up-diag, down-diag, straight down, direct-to-goal)
-          if (digIdx >= 0 && !this.aiRecentNear(ai, 'dig', c.x, c.y, 26, 200)) {
-            const direct = Math.atan2(goal.y - c.y, goal.x - c.x);
-            const fwd = c.dir > 0 ? 0 : Math.PI;
-            const angles = [direct, fwd, c.dir > 0 ? -0.32 : Math.PI + 0.32, c.dir > 0 ? 0.32 : Math.PI - 0.32, Math.PI * 0.5];
-            for (const ang of angles) {
-              const dx = Math.cos(ang), dy = Math.sin(ang);
-              const ray = this.aiScanRay(c.x, c.y - 4, dx, dy, 64, 3);
-              if (ray.dirt < 2 || ray.rock > 0 || ray.steel > 0 || ray.hazard > 0 || ray.endY > H - 36) continue;
-              let gain = -999;
-              if (ray.brokeOut) {
-                const simAfter = this.aiSimulateGhost(ray.endX, ray.endY, Math.abs(dx) > 0.2 ? (dx >= 0 ? 1 : -1) : c.dir, goal, 1400);
-                if (simAfter.outcome !== 'hazard') gain = baseScore - scoreRoll(simAfter);
-              } else if (ray.dirt >= 5) {
-                const nd = Math.hypot(ray.endX - goal.x, ray.endY - goal.y);
-                const cd = Math.hypot(c.x - goal.x, c.y - goal.y);
-                if (nd < cd - 18) gain = (cd - nd) * 1.3;
-              }
-              if (gain > 20 && (!bestMove || gain > bestMove.gain)) {
-                bestMove = { gain, tool: 'dig', x: c.x, y: c.y, cmd: { slot: digIdx, critterId: c.id, angle: ang } };
-              }
+      // 2B. FIX FATAL CLIFF EDGES: primary cliff lip FIRST, fallback to preceding deck ledge ONLY when primary lip is unbuildable (e.g. curved Iceberg Flotilla cliffs)!
+      if (fatalEdges.length > 0) {
+        const canStairFrom = (ex, ey, edir) => {
+          let sx = ex, sy = ey, steps = 0;
+          for (let st = 0; st < 30; st++) {
+            if (isSolid(this.getMat(sx + edir * 6, sy - 7))) break;
+            sx += edir * 2.3; sy -= 1.25; steps = st + 1;
+            if (sx < 10 || sx > W - 10 || sy < 16) break;
+            if (st > 4 && isSolid(this.getMat(sx + edir * 4, sy + 2))) break;
+          }
+          return { sx, sy, steps };
+        };
+        const primaryBuildable = fatalEdges.some(fe => fe.isPrimary && canStairFrom(fe.edge.x, fe.edge.y, fe.edge.dir).steps >= 5);
+        const activeEdges = primaryBuildable ? fatalEdges.filter(fe => fe.isPrimary) : fatalEdges;
+
+        let verifiedStair = null;
+        let chainStair = null;
+        let bestEdgeWalker = null, bestEdgeRoll = activeEdges[0].roll, le = activeEdges[0].edge;
+
+        for (const { edge, roll } of activeEdges) {
+          let edgeHit = null, bestLipErr = 999;
+          for (const c of walkers) {
+            if (c.dir !== edge.dir || Math.abs(c.y - edge.y) > 14) continue;
+            const dLip = (edge.x - c.x) * edge.dir;
+            if (dLip >= -4 && dLip <= 4) {
+              const err = Math.abs(dLip - 1);
+              if (err < bestLipErr) { bestLipErr = err; edgeHit = c; }
+            } else if (dLip > 4 && dLip <= 38) {
+              hoverWait = true;
             }
           }
-          // Try STAIRS to climb out of a bowl or up toward a higher goal (Volcano Caldera, Half-Pipe, etc.)
-          if (stairIdx >= 0 && !this.aiRecentNear(ai, 'stairs', c.x, c.y, 26, 200)) {
-            if (goal.y < c.y - 16 || ((goal.x - c.x) * c.dir > 10 && isSolid(this.getMat(c.x + c.dir * 26, c.y - 18)))) {
-              let sx = c.x, sy = c.y, steps = 0;
-              for (let st = 0; st < 30; st++) {
-                if (isSolid(this.getMat(sx + c.dir * 6, sy - 7))) break;
-                sx += c.dir * 2.3; sy -= 1.25; steps = st + 1;
-                if (sx < 10 || sx > W - 10 || sy < 16) break;
-                if (st > 4 && isSolid(this.getMat(sx + c.dir * 4, sy + 2))) break;
-              }
-              if (steps >= 7) {
-                const simAfter = this.aiSimulateGhost(sx, sy, c.dir, goal, 1400);
-                const gain = baseScore - scoreRoll(simAfter);
-                if (gain > 22 && (!bestMove || gain > bestMove.gain)) {
-                  bestMove = { gain, tool: 'stairs', x: c.x, y: c.y, cmd: { slot: stairIdx, critterId: c.id } };
+          if (!edgeHit) continue;
+          if (!bestEdgeWalker) { bestEdgeWalker = edgeHit; bestEdgeRoll = roll; le = edge; }
+
+          // Never stack stairs on the middle of existing stairs (only allow chaining from the tip!)
+          const midStair = this.getMat(edgeHit.x, edgeHit.y + 1) === STAIRS && isSolid(this.getMat(edgeHit.x + edgeHit.dir * 5, edgeHit.y + 1));
+          if (stairIdx >= 0 && !midStair && !this.aiRecentNear(ai, 'stairs', edgeHit.x, edgeHit.y, 24, 600)) {
+            const { sx, sy, steps } = canStairFrom(edgeHit.x, edgeHit.y, edgeHit.dir);
+            if (steps >= 5) {
+              const simAfter = this.aiSimulateGhost(sx, sy, edgeHit.dir, goal, 1400);
+              const curScore = scoreRoll(roll), newScore = scoreRoll(simAfter);
+              if (simAfter.outcome === 'goal' || (simAfter.outcome !== 'hazard' && simAfter.outcome !== 'splat')) {
+                if (!verifiedStair || newScore < verifiedStair.score) {
+                  verifiedStair = { c: edgeHit, simAfter, score: newScore };
+                }
+              } else {
+                const towardGoalX = (goal.x - edgeHit.x) * edgeHit.dir > 16;
+                const dropFromTop = this.aiDropDepth(sx, sy, 140);
+                const splatsOnCloseLand = dropFromTop.hit !== HAZARD && dropFromTop.hit !== EMPTY && dropFromTop.dist > this.lethalFall && dropFromTop.dist < 95;
+                const safeHeight = edgeHit.y >= 62 && sy >= 46 && !splatsOnCloseLand;
+                if (towardGoalX && safeHeight && steps >= 10 && (sx - edgeHit.x) * edgeHit.dir >= 22 && newScore < curScore - 10) {
+                  if (!chainStair || newScore < chainStair.score) {
+                    chainStair = { c: edgeHit, simAfter, score: newScore };
+                  }
                 }
               }
             }
           }
-          // Try MEGA DRILL straight through Dirt OR Granite ROCK when goal is below!
-          if (drillIdx >= 0 && goal.y > c.y + 22 && !this.aiRecentNear(ai, 'drill', c.x, c.y, 28, 220)) {
-            const matBelow = this.getMat(c.x, c.y + 8);
-            if ((matBelow === DIRT || matBelow === ROCK) && c.y < H - 70) {
-              const gain = 115;
-              if (!bestMove || gain > bestMove.gain) {
-                bestMove = { gain, tool: 'drill', x: c.x, y: c.y, cmd: { slot: drillIdx, critterId: c.id } };
+        }
+
+        // Priority 1: Verified safe staircase (lands cleanly or hits goal!)
+        if (verifiedStair) {
+          if (this.applyTool(myTeam, { slot: stairIdx, critterId: verifiedStair.c.id })) {
+            this.aiRecord(ai, 'stairs', verifiedStair.c.x, verifiedStair.c.y);
+            ai.aiCooldown = 34; return;
+          }
+        }
+
+        // Priority 2: Verified safe dig/drill DOWN before the cliff when goal is genuinely below us (e.g. Sky Archipelago lower tier!)
+        const nearBack = walkers.find(c => Math.hypot(c.x - le.x, c.y - le.y) < 52 && goal.y > c.y + 18);
+        if (nearBack) {
+          if (drillIdx >= 0 && !this.aiRecentNear(ai, 'drill', nearBack.x, nearBack.y, 28, 220)) {
+            const dr = this.aiScanDrill(nearBack.x, nearBack.y + 4, 96, 3);
+            if (dr.brokeOut && dr.steel === 0 && dr.hazard === 0 && dr.endY < H - 36) {
+              const simAfter = this.aiSimulateGhost(nearBack.x, dr.endY, nearBack.dir, goal, 1400);
+              if (simAfter.outcome === 'goal' || (simAfter.outcome !== 'hazard' && simAfter.outcome !== 'splat' && simAfter.bestDist < bestEdgeRoll.bestDist - 40)) {
+                if (this.applyTool(myTeam, { slot: drillIdx, critterId: nearBack.id })) {
+                  this.aiRecord(ai, 'drill', nearBack.x, nearBack.y);
+                  ai.aiCooldown = 28; return;
+                }
               }
             }
           }
-          // Try BOMB if granite ROCK blocks the direct path to goal!
-          if (bombIdx >= 0 && !this.aiRecentNear(ai, 'bomb', c.x, c.y, 38, 220)) {
-            const direct = Math.atan2(goal.y - c.y, goal.x - c.x);
-            const rRay = this.aiScanRay(c.x, c.y - 4, Math.cos(direct), Math.sin(direct), 28, 3);
-            const rockNear = rRay.rock > 0 || this.getMat(c.x + c.dir * 12, c.y - 5) === ROCK;
-            if (rockNear && c.y < H - 52) {
-              const gain = 110;
-              if (!bestMove || gain > bestMove.gain) {
-                bestMove = { gain, tool: 'bomb', x: c.x, y: c.y, cmd: { slot: bombIdx, critterId: c.id } };
+          if (digIdx >= 0 && !this.aiRecentNear(ai, 'dig', nearBack.x, nearBack.y, 26, 200)) {
+            for (const ang of [Math.PI * 0.5, nearBack.dir > 0 ? 0.58 : Math.PI - 0.58, nearBack.dir > 0 ? 0.95 : Math.PI - 0.95]) {
+              const dx = Math.cos(ang), dy = Math.sin(ang);
+              const ray = this.aiScanRay(nearBack.x, nearBack.y - 2, dx, dy, 66, 3);
+              if (ray.dirt < 2 || ray.hazard > 0 || !ray.brokeOut || ray.endY > H - 36) continue;
+              const simAfter = this.aiSimulateGhost(ray.endX, ray.endY, Math.abs(dx) > 0.2 ? (dx >= 0 ? 1 : -1) : nearBack.dir, goal, 1400);
+              if (simAfter.outcome === 'goal' || (simAfter.outcome !== 'hazard' && simAfter.outcome !== 'splat' && simAfter.bestDist < bestEdgeRoll.bestDist - 45)) {
+                if (this.applyTool(myTeam, { slot: digIdx, critterId: nearBack.id, angle: ang })) {
+                  this.aiRecord(ai, 'dig', nearBack.x, nearBack.y);
+                  ai.aiCooldown = 28; return;
+                }
               }
             }
           }
         }
-        if (bestMove) {
-          if (this.applyTool(myTeam, bestMove.cmd)) {
-            this.aiRecord(ai, bestMove.tool, bestMove.x, bestMove.y);
-            ai.aiCooldown = 36; return;
+
+        // Priority 3: Speculative chasm-spanning staircase (first half of a 2-stair bridge)
+        if (chainStair) {
+          if (this.applyTool(myTeam, { slot: stairIdx, critterId: chainStair.c.id })) {
+            this.aiRecord(ai, 'stairs', chainStair.c.x, chainStair.c.y);
+            ai.aiCooldown = 34; return;
+          }
+        }
+
+        // Priority 4: Blocker to bounce squad back if reverse path actually reaches goal or safe ground!
+        if (bestEdgeWalker && blockIdx >= 0 && myCritters.length >= 3 && !this.aiRecentNear(ai, 'blocker', bestEdgeWalker.x, bestEdgeWalker.y, 36, 260)) {
+          const revRoll = this.aiSimulateGhost(bestEdgeWalker.x - bestEdgeWalker.dir * 6, bestEdgeWalker.y, -bestEdgeWalker.dir, goal, 1400);
+          if (revRoll.outcome === 'goal' || (revRoll.outcome !== 'hazard' && revRoll.outcome !== 'splat' && revRoll.bestDist < bestEdgeRoll.bestDist - 80)) {
+            if (this.applyTool(myTeam, { slot: blockIdx, critterId: bestEdgeWalker.id })) {
+              this.aiRecord(ai, 'blocker', bestEdgeWalker.x, bestEdgeWalker.y);
+              ai.aiCooldown = 28; return;
+            }
+          }
+        }
+      }
+
+      // 2C. BREAK THROUGH BLOCKING WALL (`spawnRoll.firstWall`) — multi-angle ghost-verified tunneling & safe rock/dirt blasting!
+      if (spawnRoll.firstWall) {
+        const fw = spawnRoll.firstWall;
+        const atWall = walkers.find(c => c.dir === fw.dir && Math.abs(c.y - fw.y) <= 14 && Math.abs(c.x - fw.x) <= 22);
+        if (fw.mat === ROCK && stairIdx >= 0 && !this.aiRecentNear(ai, 'stairs', fw.x, fw.y, 26, 240)) {
+          const approach = walkers.find(c => { const dW = (fw.x - c.x) * fw.dir; return c.dir === fw.dir && Math.abs(c.y - fw.y) <= 12 && dW >= 6 && dW <= 26; });
+          if (approach) {
+            let sx = approach.x, sy = approach.y, steps = 0;
+            for (let st = 0; st < 28; st++) {
+              if (isSolid(this.getMat(sx + approach.dir * 6, sy - 7))) break;
+              sx += approach.dir * 2.3; sy -= 1.25; steps = st + 1;
+              if (st > 5 && isSolid(this.getMat(sx + approach.dir * 4, sy + 2))) break;
+            }
+            if (steps >= 7) {
+              const simAfter = this.aiSimulateGhost(sx, sy, approach.dir, goal, 1200);
+              if (simAfter.outcome !== 'hazard') {
+                if (this.applyTool(myTeam, { slot: stairIdx, critterId: approach.id })) {
+                  this.aiRecord(ai, 'stairs', approach.x, approach.y);
+                  ai.aiCooldown = 32; return;
+                }
+              }
+            }
+          }
+        }
+        if ((fw.mat === ROCK || (fw.mat === DIRT && digIdx < 0)) && bombIdx >= 0 && !this.aiRecentNear(ai, 'bomb', fw.x, fw.y, 38, 220)) {
+          // Simulate exact 90-tick fuse blast point and pick the bomber exploding CLOSEST to the wall (never on stairs or above hazard!)
+          let bestBomber = null, bestErr = 999;
+          for (const c of walkers) {
+            if (Math.hypot(c.x - fw.x, c.y - fw.y) > 95) continue;
+            const blast = this.aiSimulateGhost(c.x, c.y, c.dir, goal, 90);
+            const err = Math.hypot(blast.x - fw.x, blast.y - fw.y);
+            if (err <= 22 && err < bestErr && this.aiBombSafe(ai, blast.x, blast.y)) {
+              bestErr = err; bestBomber = c;
+            }
+          }
+          if (bestBomber) {
+            if (this.applyTool(myTeam, { slot: bombIdx, critterId: bestBomber.id })) {
+              this.aiRecord(ai, 'bomb', fw.x, fw.y);
+              ai.aiCooldown = 44; return;
+            }
+          }
+        }
+        let triedDig = false;
+        if (fw.mat === DIRT && digIdx >= 0 && atWall && !this.aiRecentNear(ai, 'dig', atWall.x, atWall.y, 20, 210)) {
+          const aimed = Math.atan2(Math.max(-24, Math.min(24, goal.y - atWall.y)), fw.dir * 52);
+          const horiz = fw.dir > 0 ? 0 : Math.PI;
+          const upAng = fw.dir > 0 ? -0.26 : Math.PI + 0.26;
+          const dnAng = fw.dir > 0 ? 0.26 : Math.PI - 0.26;
+          const candAngles = [aimed, horiz, upAng, dnAng];
+          let bestDig = null;
+          const baseScore = scoreRoll(spawnRoll);
+          for (const ang of candAngles) {
+            const dx = Math.cos(ang), dy = Math.sin(ang);
+            const ray = this.aiScanRay(atWall.x, atWall.y - 4, dx, dy, 68, 3);
+            if (ray.dirt < 2 || ray.hazard > 0 || ray.endY > H - 34) continue;
+            if (!ray.brokeOut && (ray.dirt < 5 || ray.rock > 0 || ray.steel > 0)) continue;
+            let score = -999;
+            if (ray.brokeOut) {
+              // Check immediate landing safety (stops digging straight into lethal shafts/lava, while STILL breaking walls that lead to later chasms!)
+              const exitDrop = this.aiDropDepth(ray.endX, ray.endY, 140);
+              if (exitDrop.hit === HAZARD || exitDrop.dist > this.lethalFall) continue;
+              const simAfter = this.aiSimulateGhost(ray.endX, ray.endY, fw.dir, goal, 1400);
+              const nd = Math.hypot(ray.endX - goal.x, ray.endY - goal.y);
+              const cd = Math.hypot(atWall.x - goal.x, atWall.y - goal.y);
+              score = (simAfter.outcome === 'hazard' || simAfter.outcome === 'splat')
+                ? (cd - nd) * 1.1 + 18
+                : Math.max((cd - nd) * 1.1 + 25, baseScore - scoreRoll(simAfter) + 45);
+              score += Math.max(0, 38 - Math.abs(ray.endY - goal.y) * 0.45);
+            } else {
+              const nd = Math.hypot(ray.endX - goal.x, ray.endY - goal.y);
+              const cd = Math.hypot(atWall.x - goal.x, atWall.y - goal.y);
+              score = (cd - nd) * 1.15 - Math.abs(ray.endY - goal.y) * 0.25;
+            }
+            if (dy > 0.15 && goal.y <= atWall.y + 10) score -= 35;
+            if (score > 8 && (!bestDig || score > bestDig.score)) bestDig = { ang, score };
+          }
+          if (bestDig) {
+            triedDig = true;
+            if (this.applyTool(myTeam, { slot: digIdx, critterId: atWall.id, angle: bestDig.ang })) {
+              this.aiRecord(ai, 'dig', atWall.x, atWall.y);
+              ai.aiCooldown = 32; return;
+            }
+          }
+        }
+        // If a thin dirt skin hides granite ROCK behind it (no valid dig angle!), blast through with a timed bomb!
+        if (fw.mat === DIRT && !triedDig && atWall && bombIdx >= 0 && !this.aiRecentNear(ai, 'bomb', fw.x, fw.y, 38, 260)) {
+          const checkRock = this.aiScanRay(atWall.x, atWall.y - 4, fw.dir, 0, 36, 3);
+          if (checkRock.rock > 0) {
+            let bestBomber = null, bestErr = 999;
+            for (const c of walkers) {
+              if (Math.hypot(c.x - fw.x, c.y - fw.y) > 95) continue;
+              const blast = this.aiSimulateGhost(c.x, c.y, c.dir, goal, 90);
+              const err = Math.hypot(blast.x - fw.x, blast.y - fw.y);
+              if (err <= 22 && err < bestErr && this.aiBombSafe(ai, blast.x, blast.y)) { bestErr = err; bestBomber = c; }
+            }
+            if (bestBomber && this.applyTool(myTeam, { slot: bombIdx, critterId: bestBomber.id })) {
+              this.aiRecord(ai, 'bomb', fw.x, fw.y);
+              ai.aiCooldown = 44; return;
+            }
+          }
+        }
+      }
+
+      // 2C-2. MULTI-STAIR GOAL CLIMBING: if walkers pass BELOW the goal (up to 125px below!), start & chain stairs straight into the door!
+      if (stairIdx >= 0) {
+        let bestClimber = null;
+        for (const c of walkers) {
+          const dxG = (goal.x - c.x) * c.dir;
+          const dyG = c.y - goal.y;
+          if (dyG < 12 || dyG > 125) continue;
+          const midStair = this.getMat(c.x, c.y + 1) === STAIRS && isSolid(this.getMat(c.x + c.dir * 5, c.y + 1));
+          if (midStair) continue;
+          const onStairTip = this.getMat(c.x, c.y + 1) === STAIRS && !isSolid(this.getMat(c.x + c.dir * 5, c.y + 1));
+          const idealDx = dyG * 1.82;
+          const inLaunchWindow = dxG >= Math.max(16, idealDx - 56) && dxG <= Math.min(240, idealDx + 44);
+          if (!inLaunchWindow && !(onStairTip && dxG >= 10 && dxG <= 190)) continue;
+          if (this.aiRecentNear(ai, 'stairs', c.x, c.y, 28, 650)) continue;
+
+          let sx = c.x, sy = c.y, steps = 0, hitGoal = false;
+          for (let st = 0; st < 30; st++) {
+            if (isSolid(this.getMat(sx + c.dir * 6, sy - 7))) break;
+            sx += c.dir * 2.3; sy -= 1.25; steps = st + 1;
+            if (sx < 10 || sx > W - 10 || sy < 16) break;
+            if (Math.abs(sx - goal.x) < 18 && Math.abs(sy - (goal.y + 6)) < 26) { hitGoal = true; break; }
+            if (st > 4 && isSolid(this.getMat(sx + c.dir * 4, sy + 2))) break;
+          }
+          if (hitGoal || steps >= 10) {
+            const simAfter = hitGoal ? { outcome: 'goal', bestDist: 0 } : this.aiSimulateGhost(sx, sy, c.dir, goal, 1000);
+            if (simAfter.outcome === 'hazard') continue;
+            const curDist = Math.hypot(c.x - goal.x, c.y - goal.y);
+            const tipDist = Math.hypot(sx - goal.x, sy - goal.y);
+            const climbsWell = hitGoal || simAfter.outcome === 'goal' || tipDist < curDist - 18 || (onStairTip && sy < c.y - 16);
+            if (climbsWell) {
+              const pri = (hitGoal || simAfter.outcome === 'goal' ? 500 : 0) + (onStairTip ? 140 : 0) - Math.abs(dxG - idealDx) * 0.6 - dyG * 0.5;
+              if (!bestClimber || pri > bestClimber.pri) bestClimber = { c, pri };
+            }
+          }
+        }
+        if (bestClimber) {
+          if (this.applyTool(myTeam, { slot: stairIdx, critterId: bestClimber.c.id })) {
+            this.aiRecord(ai, 'stairs', bestClimber.c.x, bestClimber.c.y);
+            ai.aiCooldown = 34; return;
+          }
+        }
+      }
+
+      // 2D. IF TRAPPED OR STALLED: ONLY ACT RIGHT AT THE FRONTIER (`bestPt`), NEVER PANIC BACK AT SPAWN!
+      if (spawnRoll.outcome === 'trapped' || spawnRoll.outcome === 'timeout') {
+        const bp = spawnRoll.bestPt || spawnRoll;
+        const frontierWalkers = walkers.filter(c => Math.hypot(c.x - bp.x, c.y - bp.y) < 26);
+        if (frontierWalkers.length > 0) {
+          let bestMove = null;
+          const baseScore = scoreRoll(spawnRoll);
+          for (const c of frontierWalkers.slice(0, 5)) {
+            // Full-direction DIGGING from frontier toward goal (avoid digging down into basements when goal is level/above!)
+            if (digIdx >= 0 && !this.aiRecentNear(ai, 'dig', c.x, c.y, 20, 210)) {
+              const direct = Math.atan2(goal.y - c.y, goal.x - c.x);
+              const fwd = c.dir > 0 ? 0 : Math.PI;
+              const angles = [direct, fwd, c.dir > 0 ? -0.32 : Math.PI + 0.32, c.dir > 0 ? 0.32 : Math.PI - 0.32, c.dir > 0 ? 0.72 : Math.PI - 0.72, Math.PI * 0.5];
+              for (const ang of angles) {
+                const dx = Math.cos(ang), dy = Math.sin(ang);
+                const ray = this.aiScanRay(c.x, c.y - 4, dx, dy, 72, 3);
+                if (ray.dirt < 2 || ray.hazard > 0 || ray.endY > H - 34) continue;
+                let gain = -999;
+                if (ray.brokeOut) {
+                  const exitDrop = this.aiDropDepth(ray.endX, ray.endY, 140);
+                  if (exitDrop.hit === HAZARD || exitDrop.dist > this.lethalFall) continue;
+                  const simAfter = this.aiSimulateGhost(ray.endX, ray.endY, Math.abs(dx) > 0.2 ? (dx >= 0 ? 1 : -1) : c.dir, goal, 1400);
+                  const nd = Math.hypot(ray.endX - goal.x, ray.endY - goal.y), cd = Math.hypot(c.x - goal.x, c.y - goal.y);
+                  if (simAfter.outcome !== 'hazard' && simAfter.outcome !== 'splat') gain = baseScore - scoreRoll(simAfter);
+                  if (gain <= 18 && nd < cd - 16) gain = (cd - nd) * 1.35;
+                  gain += Math.max(0, 28 - Math.abs(ray.endY - goal.y) * 0.35);
+                } else if (ray.dirt >= 5 && ray.rock === 0 && ray.steel === 0) {
+                  const nd = Math.hypot(ray.endX - goal.x, ray.endY - goal.y), cd = Math.hypot(c.x - goal.x, c.y - goal.y);
+                  if (nd < cd - 16) gain = (cd - nd) * 1.35 - Math.abs(ray.endY - goal.y) * 0.2;
+                }
+                if (dy > 0.18 && goal.y <= c.y + 12) gain -= 40;
+                if (gain > 18 && (!bestMove || gain > bestMove.gain)) {
+                  bestMove = { gain, tool: 'dig', x: c.x, y: c.y, cmd: { slot: digIdx, critterId: c.id, angle: ang } };
+                }
+              }
+            }
+
+            // Multi-stair climbing from frontier out of bowls/valleys or up to higher goals!
+            const midStair = this.getMat(c.x, c.y + 1) === STAIRS && isSolid(this.getMat(c.x + c.dir * 5, c.y + 1));
+            if (stairIdx >= 0 && !midStair && !this.aiRecentNear(ai, 'stairs', c.x, c.y, 28, 650)) {
+              const facingGoal = (goal.x - c.x) * c.dir > 12;
+              const ridgeAhead = isSolid(this.getMat(c.x + c.dir * 26, c.y - 16)) || isSolid(this.getMat(c.x + c.dir * 18, c.y - 10));
+              if (facingGoal && (goal.y < c.y - 10 || ridgeAhead)) {
+                let sx = c.x, sy = c.y, steps = 0;
+                for (let st = 0; st < 30; st++) {
+                  if (isSolid(this.getMat(sx + c.dir * 6, sy - 7))) break;
+                  sx += c.dir * 2.3; sy -= 1.25; steps = st + 1;
+                  if (sx < 10 || sx > W - 10 || sy < 16) break;
+                  if (st > 4 && isSolid(this.getMat(sx + c.dir * 4, sy + 2))) break;
+                }
+                if (steps >= 8) {
+                  const simAfter = this.aiSimulateGhost(sx, sy, c.dir, goal, 1400);
+                  if (simAfter.outcome !== 'hazard') {
+                    let gain = baseScore - scoreRoll(simAfter);
+                    if (gain <= 20 && steps >= 11 && sy < c.y - 14) gain = 34 + steps;
+                    if (gain > 20 && (!bestMove || gain > bestMove.gain)) {
+                      bestMove = { gain, tool: 'stairs', x: c.x, y: c.y, cmd: { slot: stairIdx, critterId: c.id } };
+                    }
+                  }
+                }
+              }
+            }
+
+            // MEGA DRILL straight through Dirt OR Granite ROCK from frontier when goal is below!
+            if (drillIdx >= 0 && goal.y > c.y + 14 && !this.aiRecentNear(ai, 'drill', c.x, c.y, 28, 220)) {
+              const dr = this.aiScanDrill(c.x, c.y + 4, 96, 3);
+              if (dr.solid >= 2 && dr.steel === 0 && dr.hazard === 0 && dr.endY < H - 36 && (dr.brokeOut || dr.solid >= 5)) {
+                const simAfter = dr.brokeOut ? this.aiSimulateGhost(c.x, dr.endY, c.dir, goal, 1400) : null;
+                const gain = simAfter ? Math.max(95, baseScore - scoreRoll(simAfter)) : 90;
+                if ((!simAfter || simAfter.outcome !== 'hazard') && (!bestMove || gain > bestMove.gain)) {
+                  bestMove = { gain, tool: 'drill', x: c.x, y: c.y, cmd: { slot: drillIdx, critterId: c.id } };
+                }
+              }
+            }
+
+            // BOMB at frontier if granite ROCK blocks the direct path (or out of Dig while facing a dirt wall) — NEVER breach into hazard!
+            if (bombIdx >= 0 && !this.aiRecentNear(ai, 'bomb', c.x, c.y, 38, 240)) {
+              const direct = Math.atan2(goal.y - c.y, goal.x - c.x);
+              const rRay = this.aiScanRay(c.x, c.y - 4, Math.cos(direct), Math.sin(direct), 30, 3);
+              const rockNear = rRay.rock > 0 || this.getMat(c.x + c.dir * 12, c.y - 5) === ROCK;
+              const stuckWall = digIdx < 0 && rRay.dirt >= 2 && (goal.x - c.x) * c.dir > 0;
+              if ((rockNear || stuckWall) && this.aiBombSafe(ai, c.x, c.y)) {
+                const blast = this.aiSimulateGhost(c.x, c.y, c.dir, goal, 90);
+                if (this.aiBombSafe(ai, blast.x, blast.y)) {
+                  const gain = rockNear ? 112 : 42;
+                  if (!bestMove || gain > bestMove.gain) {
+                    bestMove = { gain, tool: 'bomb', x: c.x, y: c.y, cmd: { slot: bombIdx, critterId: c.id } };
+                  }
+                }
+              }
+            }
+          }
+          if (bestMove) {
+            if (this.applyTool(myTeam, bestMove.cmd)) {
+              this.aiRecord(ai, bestMove.tool, bestMove.x, bestMove.y);
+              ai.aiCooldown = 32; return;
+            }
           }
         }
       }
     }
 
-    // 3. INDEPENDENT OFFENSE TIMER (Mortar, Freeze, Mine, Spring, Kamikaze Bomb — never delays bridge timing!)
-    if (this.tick >= (ai.aiOffenseCooldown || 100) && enemyCritters.length >= 2) {
+    // 3. INDEPENDENT OFFENSE & HASTE TIMER (NEVER destroy our own highway/bridges!)
+    if (this.tick >= (ai.aiOffenseCooldown || 100) && (highwayOpen || this.tick > 440) && (enemyCritters.length >= 2 || (highwayOpen && myCritters.length >= 4))) {
       let fired = false;
 
+      // Sprint squad home with 2× Haste once highway is open!
+      const turboIdx = slotOf('turbo');
+      if (!fired && turboIdx >= 0 && highwayOpen && myCritters.length >= 4) {
+        const { target, score } = this.aiFindBestCluster(myCritters, 44);
+        if (target && score >= 3 && !target.turboTimer && !this.aiRecentNear(ai, 'turbo', target.x, target.y, 50, 220)) {
+          if (this.applyTool(myTeam, { slot: turboIdx, x: target.x, y: target.y })) { this.aiRecord(ai, 'turbo', target.x, target.y); fired = true; }
+        }
+      }
+
+      // Offensive suicide-bomb ONLY when highway is already open, far from our own goal, on thick ground (never on a bridge/floor over hazard!)
       const bombIdx = slotOf('bomb');
-      if (!fired && bombIdx >= 0) {
+      if (!fired && bombIdx >= 0 && highwayOpen && enemyCritters.length >= 3) {
         for (const c of myCritters) {
           if (c.bombTimer > 0 || this.aiRecentNear(ai, 'bomb', c.x, c.y, 32, 180)) continue;
+          if (Math.hypot(c.x - goal.x, c.y - goal.y) < 95 || !this.aiBombSafe(ai, c.x, c.y) || !isSolid(this.getMat(c.x, c.y + 24))) continue;
           let nearEnemies = 0, nearAllies = 0;
           for (const e of enemyCritters) if (Math.hypot(e.x - c.x, e.y - c.y) < 26) nearEnemies++;
           for (const a of myCritters) if (a.id !== c.id && Math.hypot(a.x - c.x, a.y - c.y) < 28) nearAllies++;
@@ -880,20 +1150,29 @@ export class LocalBurrowSim {
         }
       }
 
+      // Shared friendly-fire & infrastructure shield: NEVER drop mines, springs, vortices, freeze, or mortars on our own spawn/goal/bridges/allies!
+      const safeOffense = (tx, ty, allyR = 54) => {
+        if (Math.hypot(tx - goal.x, ty - goal.y) < 76) return false;
+        if (Math.hypot(tx - spawn.x, ty - spawn.y) < 76) return false;
+        if (this.aiRecentNear(ai, 'stairs', tx, ty, 64, 1200) || this.aiRecentNear(ai, 'bridge', tx, ty, 64, 1200)) return false;
+        for (const a of myCritters) if (Math.hypot(a.x - tx, a.y - ty) < allyR) return false;
+        return true;
+      };
+
+      // Mortar bombardment: wait until highway is open (or late game >900t), and NEVER blast near our own goal/spawn/stairs!
       const mortarIdx = slotOf('mortar');
-      if (!fired && mortarIdx >= 0) {
+      if (!fired && mortarIdx >= 0 && (highwayOpen || this.tick > 900) && enemyCritters.length >= 2) {
         const { target, score } = this.aiFindBestCluster(enemyCritters, 34);
-        const alliesAtTarget = target ? myCritters.filter(a => Math.hypot(a.x - target.x, a.y - target.y) < 54).length : 0;
-        if (target && score >= (highwayOpen ? 1.5 : 2.5) && alliesAtTarget === 0) {
+        if (target && score >= (highwayOpen ? 1.5 : 2.8) && safeOffense(target.x, target.y, 68)) {
           const shooter = byGoal[0];
           for (const tF of [36, 50, 64]) {
             const predX = target.x + (target.state === 'walk' ? target.dir * 0.65 * tF : 0);
             const predY = target.y - 4;
             const dx = predX - shooter.x, dy = predY - (shooter.y - 6);
-            const jitter = this.aiPace > 1 ? 0.5 : 0.22;
+            const jitter = this.aiPace > 1 ? 0.45 : 0.18;
             const vx = (dx - 0.5 * this.wind * 0.068 * tF * tF) / tF + (Math.random() - 0.5) * jitter;
             const vy = (dy - 0.5 * 0.19 * tF * tF) / tF + (Math.random() - 0.5) * jitter;
-            if (Math.abs(vx) <= 10.0 && vy >= -10.2 && vy <= 1.5) {
+            if (Math.abs(vx) <= 10.0 && vy >= -10.2 && vy <= 1.5 && this.aiMortarArcClear(shooter.x, shooter.y - 6, vx, vy, predX, predY)) {
               if (this.applyTool(myTeam, { slot: mortarIdx, critterId: shooter.id, vx, vy })) { fired = true; break; }
             }
           }
@@ -903,38 +1182,30 @@ export class LocalBurrowSim {
       const vortexIdx = slotOf('vortex');
       if (!fired && vortexIdx >= 0 && enemyCritters.length >= 2) {
         const { target, score } = this.aiFindBestCluster(enemyCritters, 44);
-        if (target && score >= 2.2 && !this.aiRecentNear(ai, 'vortex', target.x, target.y, 44, 160)) {
+        if (target && score >= 2.2 && safeOffense(target.x, target.y, 56) && !this.aiRecentNear(ai, 'vortex', target.x, target.y, 44, 160)) {
           if (this.applyTool(myTeam, { slot: vortexIdx, x: target.x, y: target.y })) { this.aiRecord(ai, 'vortex', target.x, target.y); fired = true; }
-        }
-      }
-
-      const turboIdx = slotOf('turbo');
-      if (!fired && turboIdx >= 0 && myCritters.length >= 4) {
-        const { target, score } = this.aiFindBestCluster(myCritters, 44);
-        if (target && score >= 3 && !target.turboTimer && !this.aiRecentNear(ai, 'turbo', target.x, target.y, 50, 220)) {
-          if (this.applyTool(myTeam, { slot: turboIdx, x: target.x, y: target.y })) { this.aiRecord(ai, 'turbo', target.x, target.y); fired = true; }
         }
       }
 
       const freezeIdx = slotOf('freeze');
       if (!fired && freezeIdx >= 0 && enemyCritters.length >= 3) {
         const { target, score } = this.aiFindBestCluster(enemyCritters, 42);
-        if (target && score >= 3 && !this.aiRecentNear(ai, 'freeze', target.x, target.y, 44, 180)) {
+        if (target && score >= 3 && safeOffense(target.x, target.y, 52) && !this.aiRecentNear(ai, 'freeze', target.x, target.y, 44, 180)) {
           if (this.applyTool(myTeam, { slot: freezeIdx, x: target.x, y: target.y })) { this.aiRecord(ai, 'freeze', target.x, target.y); fired = true; }
         }
       }
 
-      if (!fired) {
+      if (!fired && enemyCritters.length >= 1) {
         for (const trapId of ['mine', 'spring']) {
           const tIdx = slotOf(trapId);
           if (tIdx < 0) continue;
           const enemyLead = [...enemyCritters]
-            .filter(e => e.state === 'walk')
+            .filter(e => e.state === 'walk' && safeOffense(e.x, e.y, 64))
             .sort((a, b) => Math.hypot(a.x - enemyGoal.x, a.y - enemyGoal.y) - Math.hypot(b.x - enemyGoal.x, b.y - enemyGoal.y))[0];
           if (enemyLead) {
             const tx = Math.max(14, Math.min(W - 14, enemyLead.x + enemyLead.dir * 18));
             const ty = enemyLead.y;
-            if (!this.aiRecentNear(ai, trapId, tx, ty, 38, 220)) {
+            if (safeOffense(tx, ty, 64) && !this.aiRecentNear(ai, trapId, tx, ty, 38, 220)) {
               if (this.applyTool(myTeam, { slot: tIdx, x: tx, y: ty })) { this.aiRecord(ai, trapId, tx, ty); fired = true; break; }
             }
           }
@@ -942,12 +1213,12 @@ export class LocalBurrowSim {
       }
 
       if (fired) {
-        const baseCd = this.playerCount === 4 ? 140 : 78;
-        ai.aiOffenseCooldown = this.tick + Math.round((baseCd + Math.random() * 40) * clutch * this.aiPace);
+        const baseCd = this.playerCount === 4 ? 140 : 74;
+        ai.aiOffenseCooldown = this.tick + Math.round((baseCd + Math.random() * 36) * clutch * this.aiPace);
       }
     }
 
-    ai.aiCooldown = highwayOpen ? 24 : 4;
+    ai.aiCooldown = hoverWait ? 2 : (highwayOpen ? 18 : 6);
   }
 
   step() {
