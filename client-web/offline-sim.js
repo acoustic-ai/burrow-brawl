@@ -149,6 +149,8 @@ export class LocalBurrowSim {
     this.winner = -1;
     this.endReason = '';
     this.nextCritterId = 1;
+    this.lastExitTick = 0;
+    this.suddenDeathTriggered = false;
 
     const wm = this.biome.windMult || 1.0;
     this.wind = (Math.random() > 0.5 ? 1 : -1) * (0.32 + Math.random() * 0.42) * wm;
@@ -167,6 +169,7 @@ export class LocalBurrowSim {
       return {
         id, name: TEAM_NAMES[id] || `Team ${id + 1}`,
         spawnQueue: this.crittersPerTeam, exited: 0, dead: 0, alive: 0, forfeited: false,
+        nuked: false, lastActivityTick: 0, lastToolsSum: 30,
         spawnTimer: 12 + id * 4, aiCooldown: 24 + id * 10, aiOffenseCooldown: 110 + id * 22, aiActions: [],
         tools: [
           { id: 'dig', count: 5, secret: false, revealed: true },
@@ -274,6 +277,25 @@ export class LocalBurrowSim {
     this.ended = true;
     this.endReason = `${TEAM_NAMES[teamId] || 'Player'} forfeited!`;
     this.winner = this.computeWinner(teamId);
+    return true;
+  }
+
+  // Classic Lemmings-style Nuke: clears your remaining stragglers while KEEPING your score!
+  nukeTeam(teamId) {
+    if (this.ended || teamId < 0 || teamId >= this.playerCount) return false;
+    const team = this.teams[teamId];
+    if (!team || team.nuked || team.forfeited) return false;
+    team.nuked = true;
+    team.spawnQueue = 0;
+    let idx = 0;
+    for (const c of this.critters) {
+      if (c.team === teamId && c.state !== 'dead' && c.state !== 'exited') {
+        c.nukePop = true;
+        c.bombTimer = Math.min(56, 12 + idx * 4);
+        idx++;
+      }
+    }
+    this.pendingEvents.push({ type: 'nuke', team: teamId });
     return true;
   }
 
@@ -918,11 +940,17 @@ export class LocalBurrowSim {
       if (c.state === 'dead' || c.state === 'exited') continue;
       const goal = this.goals[c.team];
       if (Math.abs(c.x - goal.x) < 16 && Math.abs(c.y - (goal.y + 6)) < 24) {
-        c.state = 'exited'; this.teams[c.team].exited++; this.pendingEvents.push({ type: 'exit', team: c.team }); continue;
+        c.state = 'exited'; this.teams[c.team].exited++; this.teams[c.team].lastActivityTick = this.tick; this.lastExitTick = this.tick;
+        this.pendingEvents.push({ type: 'exit', team: c.team }); continue;
       }
       if (c.bombTimer > 0) {
         c.bombTimer--;
-        if (c.bombTimer <= 0) { c.state = 'dead'; this.teams[c.team].dead++; this.detonate(c.x, c.y - 4, 24, c.team); continue; }
+        if (c.bombTimer <= 0) {
+          c.state = 'dead'; this.teams[c.team].dead++;
+          if (c.nukePop) this.pendingEvents.push({ type: 'boom', x: Math.round(c.x), y: Math.round(c.y - 4), r: 12, rockBroken: false, label: '' });
+          else this.detonate(c.x, c.y - 4, 24, c.team);
+          continue;
+        }
       }
       if (this.getMat(c.x, c.y) === HAZARD || this.getMat(c.x, c.y + 1) === HAZARD) { c.state = 'dead'; this.teams[c.team].dead++; continue; }
       if (c.turboTimer > 0) c.turboTimer--;
@@ -1054,14 +1082,32 @@ export class LocalBurrowSim {
       if (z.life <= 0) this.zones.splice(i, 1);
     }
 
-    for (const t of this.teams) t.alive = 0;
+    for (const t of this.teams) {
+      t.alive = 0;
+      const sum = t.tools.reduce((acc, s) => acc + s.count, 0);
+      if (sum !== t.lastToolsSum) { t.lastToolsSum = sum; t.lastActivityTick = this.tick; }
+    }
     for (const c of this.critters) if (c.state !== 'dead' && c.state !== 'exited') this.teams[c.team].alive++;
     if (this.tick % 60 === 0) this.critters = this.critters.filter(c => c.state !== 'dead' && c.state !== 'exited');
+
+    for (const tid of this.aiTeams) {
+      const t = this.teams[tid];
+      if (t && !t.nuked && !t.forfeited && t.spawnQueue === 0 && t.alive > 0 && (this.tick - t.lastActivityTick) >= 240) {
+        this.nukeTeam(tid);
+      }
+    }
+
+    const allSpawned = this.teams.every(t => t.spawnQueue === 0);
+    if (allSpawned && !this.suddenDeathTriggered && this.remainingTicks > 300 && (this.tick - this.lastExitTick) >= 300) {
+      this.suddenDeathTriggered = true;
+      this.remainingTicks = 300;
+      this.pendingEvents.push({ type: 'sudden_death' });
+    }
 
     const allDone = this.teams.every(t => t.spawnQueue === 0 && t.alive === 0);
     if (this.remainingTicks <= 0 || allDone) {
       this.ended = true;
-      this.endReason = this.remainingTicks <= 0 ? 'Time expired!' : 'All 200 burrows resolved!';
+      this.endReason = this.remainingTicks <= 0 ? (this.suddenDeathTriggered ? 'Sudden Death expired!' : 'Time expired!') : 'All burrows resolved!';
       this.winner = this.computeWinner();
     }
   }

@@ -120,6 +120,8 @@
         <button id="nextSongBtn" class="glass hud-btn" style="color:#fde047;">⏭ <span id="hudSongName">Neon Burrow</span></button>
         <button id="sfxBtn" class="glass hud-btn">🔊</button>
         <button id="fsBtn" class="glass hud-btn">⛶</button>
+        <button id="speedHudBtn" class="glass hud-btn is-hidden" style="color:#fde047;border-color:rgba(250,204,21,0.45);">⏩ 1×</button>
+        <button id="nukeHudBtn" class="glass hud-btn is-hidden" style="color:#fb923c;border-color:rgba(251,146,60,0.55);" title="Clear remaining stragglers while keeping your score">☢️ Nuke</button>
         <button id="forfeitHudBtn" class="glass hud-btn is-hidden" style="color:#fda4af;border-color:rgba(244,63,94,0.5);">🏳 Forfeit</button>
         <button id="lobbyBtn" class="glass hud-btn">Menu</button>
       </div>
@@ -309,7 +311,7 @@
   function hash2(x, y) { let n = (x * 374761393 + y * 668265263) ^ 0x5bf03635; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; }
 
   const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d'), appShell = document.getElementById('appShell');
-  const lobbyOverlay = document.getElementById('lobbyOverlay'), endOverlay = document.getElementById('endOverlay'), mapModal = document.getElementById('mapModal'), paywallModal = document.getElementById('paywallModal'), forfeitModal = document.getElementById('forfeitModal'), forfeitHudBtn = document.getElementById('forfeitHudBtn'), midMatchRow = document.getElementById('midMatchRow');
+  const lobbyOverlay = document.getElementById('lobbyOverlay'), endOverlay = document.getElementById('endOverlay'), mapModal = document.getElementById('mapModal'), paywallModal = document.getElementById('paywallModal'), forfeitModal = document.getElementById('forfeitModal'), forfeitHudBtn = document.getElementById('forfeitHudBtn'), nukeHudBtn = document.getElementById('nukeHudBtn'), speedHudBtn = document.getElementById('speedHudBtn'), midMatchRow = document.getElementById('midMatchRow');
   const lobbyStatus = document.getElementById('lobbyStatus'), roomBadge = document.getElementById('roomBadge'), toolDock = document.getElementById('toolDock'), toolHint = document.getElementById('toolHint');
 
   const TEAM_NAMES = ['Mosskins', 'Embers', 'Frosties', 'Volts'];
@@ -590,7 +592,10 @@
       buildMapById(mapId, playerCount);
       configureScoreHud(playerCount, myTeam);
       roomBadge.textContent = `${playerCount === 4 ? '4P · ' : ''}${msg.roomCode || 'LIVE'} · ${msg.mapName}`;
-      lobbyOverlay.classList.add('is-hidden'); endOverlay.classList.add('is-hidden'); forfeitModal.classList.add('is-hidden'); forfeitHudBtn.classList.remove('is-hidden'); midMatchRow.classList.remove('is-hidden');
+      lobbyOverlay.classList.add('is-hidden'); endOverlay.classList.add('is-hidden'); forfeitModal.classList.add('is-hidden');
+      forfeitHudBtn.classList.remove('is-hidden'); midMatchRow.classList.remove('is-hidden');
+      nukeHudBtn.classList.remove('is-hidden'); nukeHudBtn.disabled = false; nukeHudBtn.style.opacity = '1'; nukeHudBtn.textContent = '☢️ Nuke'; nukeArmedUntil = 0;
+      simSpeed = 1; speedHudBtn.textContent = '⏩ 1×'; speedHudBtn.classList.toggle('is-hidden', !localSim);
       AudioFX.startMusic('normal'); updateTrackLabel(true); renderDock();
     } else if (msg.type === 'state') {
       remainingTicks = msg.remainingTicks; wind = msg.wind; if (remainingTicks <= 900) AudioFX.setIntensity('clutch');
@@ -615,12 +620,14 @@
         else if (e.type === 'vortex') { AudioFX.vortex(); shake = Math.min(6, shake + 3); popups.push({ x: e.x, y: e.y - 14, text: 'VORTEX!', color: '#f0abfc', life: 42 }); }
         else if (e.type === 'turbo') { AudioFX.turbo(); popups.push({ x: e.x, y: e.y - 14, text: '2× HASTE!', color: '#fde047', life: 44 }); }
         else if (e.type === 'drill_spark') Sprites.spawnDrillSparks(particles, e.x, e.y);
+        else if (e.type === 'nuke') { AudioFX.reveal(); const tn = (TEAM_NAMES[e.team] || 'TEAM').toUpperCase(); popups.push({ x: W / 2, y: 54, text: `☢️ ${tn} CLEARED STRAGGLERS!`, color: '#fb923c', life: 64 }); }
+        else if (e.type === 'sudden_death') { AudioFX.reveal(); AudioFX.setIntensity('clutch'); popups.push({ x: W / 2, y: 66, text: '⚡ SUDDEN DEATH — 10s LEFT!', color: '#fde047', life: 80 }); }
         else if (e.type === 'exit') { AudioFX.exit(e.team === myTeam); const gl = goals[e.team]; if (gl) { Sprites.spawnExitBurst(particles, gl.x, gl.y, e.team); popups.push({ x: gl.x, y: gl.y - 16, text: '+1', color: TEAM_COLORS[e.team] || '#5eead4', life: 34 }); } }
         else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); const tn = (TEAM_NAMES[e.team] || 'RIVAL').toUpperCase(); popups.push({ x: W / 2, y: 46, text: `${tn} USED ${e.toolId.toUpperCase()}!`, color: TEAM_COLORS[e.team] || '#fdba74', life: 56 }); }
       }
       renderDock();
     } else if (msg.type === 'match_end') {
-      inMatch = false; forfeitHudBtn.classList.add('is-hidden'); midMatchRow.classList.add('is-hidden'); forfeitModal.classList.add('is-hidden'); matchesPlayed++; AudioFX.setIntensity('lobby'); AudioFX.nextTrack(); updateTrackLabel(false);
+      inMatch = false; forfeitHudBtn.classList.add('is-hidden'); nukeHudBtn.classList.add('is-hidden'); speedHudBtn.classList.add('is-hidden'); midMatchRow.classList.add('is-hidden'); forfeitModal.classList.add('is-hidden'); matchesPlayed++; AudioFX.setIntensity('lobby'); AudioFX.nextTrack(); updateTrackLabel(false);
       const pCount = msg.playerCount || msg.scores.length || 2;
       const tNames = msg.teamNames || TEAM_NAMES.slice(0, pCount);
       const won = msg.winner === myTeam, draw = msg.winner === -1; if (!draw) AudioFX.fanfare(won);
@@ -659,7 +666,7 @@
   function stopQuickSearching() { clearInterval(quickDotsTimer); quickDotsTimer = null; }
   function cancelQuickWait() { if (quickWaitTimer) { clearTimeout(quickWaitTimer); quickWaitTimer = null; } stopQuickSearching(); }
 
-  let isPortraitBlocked = false;
+  let isPortraitBlocked = false, simSpeed = 1, nukeArmedUntil = 0, nukeResetTimer = null;
   function startOfflineSolo(startMapId, opts = {}) {
     if (isPortraitBlocked) return;
     const def = MAP_DATA.maps[startMapId] || MAP_DATA.maps[0];
@@ -672,8 +679,11 @@
     let snap = 0;
     localLoop = setInterval(() => {
       if (!localSim || isPortraitBlocked) return;
-      localSim.step(); snap++;
-      if (snap % 2 === 0 || localSim.ended) handleMatchMessage(localSim.getSnapshot());
+      for (let s = 0; s < simSpeed; s++) {
+        localSim.step(); snap++;
+        if (localSim.ended) break;
+      }
+      if (snap % 2 === 0 || simSpeed > 1 || localSim.ended) handleMatchMessage(localSim.getSnapshot());
       if (localSim.ended) { handleMatchMessage(localSim.getMatchEnd()); clearInterval(localLoop); localLoop = null; }
     }, 33);
   }
@@ -952,6 +962,29 @@
   };
   document.getElementById('backLobbyBtn').onclick = () => { AudioFX.click(); stopLocalSim(); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden'); };
   document.getElementById('lobbyBtn').onclick = () => { AudioFX.click(); lobbyOverlay.classList.toggle('is-hidden'); };
+  speedHudBtn.onclick = () => {
+    AudioFX.click(); if (!inMatch || !localSim) return;
+    simSpeed = simSpeed === 1 ? 2 : simSpeed === 2 ? 3 : 1;
+    speedHudBtn.textContent = `⏩ ${simSpeed}×`;
+    speedHudBtn.style.borderColor = simSpeed > 1 ? '#fde047' : 'rgba(250,204,21,0.45)';
+    popups.push({ x: W / 2, y: 44, text: `⏩ SPEED ${simSpeed}×`, color: '#fde047', life: 36 });
+  };
+  nukeHudBtn.onclick = () => {
+    AudioFX.click(); if (!inMatch || nukeHudBtn.disabled) return;
+    const now = Date.now();
+    if (now > nukeArmedUntil) {
+      nukeArmedUntil = now + 3500;
+      nukeHudBtn.textContent = '☢️ Confirm?';
+      clearTimeout(nukeResetTimer);
+      nukeResetTimer = setTimeout(() => { if (!nukeHudBtn.disabled) nukeHudBtn.textContent = '☢️ Nuke'; }, 3600);
+      popups.push({ x: W / 2, y: 46, text: 'Tap ☢️ Confirm to clear stragglers (keeps your score!)', color: '#fb923c', life: 60 });
+      return;
+    }
+    nukeArmedUntil = 0; clearTimeout(nukeResetTimer);
+    nukeHudBtn.disabled = true; nukeHudBtn.style.opacity = '0.45'; nukeHudBtn.textContent = '☢️ Nuked';
+    if (localSim) localSim.nukeTeam(myTeam);
+    else send({ type: 'nuke' });
+  };
   forfeitHudBtn.onclick = () => { AudioFX.click(); if (inMatch) forfeitModal.classList.remove('is-hidden'); };
   document.getElementById('resumeMatchBtn').onclick = () => { AudioFX.click(); lobbyOverlay.classList.add('is-hidden'); };
   document.getElementById('menuForfeitBtn').onclick = () => { AudioFX.click(); lobbyOverlay.classList.add('is-hidden'); if (inMatch) forfeitModal.classList.remove('is-hidden'); };
@@ -967,7 +1000,7 @@
   };
   document.getElementById('confirmExitLobbyBtn').onclick = () => {
     AudioFX.click(); forfeitModal.classList.add('is-hidden');
-    inMatch = false; forfeitHudBtn.classList.add('is-hidden'); midMatchRow.classList.add('is-hidden');
+    inMatch = false; forfeitHudBtn.classList.add('is-hidden'); nukeHudBtn.classList.add('is-hidden'); speedHudBtn.classList.add('is-hidden'); midMatchRow.classList.add('is-hidden');
     stopLocalSim(); send({ type: 'leave_room' });
     AudioFX.setIntensity('lobby'); endOverlay.classList.add('is-hidden'); lobbyOverlay.classList.remove('is-hidden');
   };

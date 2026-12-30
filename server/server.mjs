@@ -423,6 +423,13 @@ attachWebSocketServer(server, (client) => {
       return;
     }
 
+    if (msg.type === 'nuke') {
+      const room = client._room;
+      if (!room || !room.sim || room.sim.ended) return;
+      room.sim.nukeTeam(client._teamId);
+      return;
+    }
+
     if (msg.type === 'forfeit') {
       const room = client._room;
       if (!room || !room.sim || room.sim.ended) return;
