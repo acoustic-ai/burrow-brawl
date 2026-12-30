@@ -32,10 +32,10 @@ function createCritterSprites(doc) {
   ];
 
   const INK = '#0b1020';
-  const FRAMES = { walk: 6, fall: 2, chute: 2, dig: 4, build: 4, block: 2, panic: 2, cheer: 2, frozen: 1 };
+  const FRAMES = { walk: 6, fall: 2, chute: 2, dig: 4, build: 4, block: 2, panic: 2, cheer: 2, frozen: 1, drill: 2 };
 
   function poseFor(state, hasChute, bombTimer, frozenTimer) {
-    if (typeof state === 'number') state = ['walk', 'fall', 'dig', 'build', 'block'][state] || 'walk';
+    if (typeof state === 'number') state = ['walk', 'fall', 'dig', 'build', 'block', 'drill'][state] || 'walk';
     if (frozenTimer > 0) return 'frozen';
     if (state === 'fall') return hasChute ? 'chute' : (bombTimer > 0 ? 'panic' : 'fall');
     if (bombTimer > 0 && state !== 'block') return 'panic';
@@ -180,8 +180,45 @@ function createCritterSprites(doc) {
         else ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r);
       }
       ctx.closePath(); ctx.fill();
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = k % 2 ? '#f59e0b' : '#fde68a';
+        ctx.fillRect(2 + k * 2.5, -3 - k * 1.4, 2.0, 1.2);
+      }
       ctx.restore();
     }
+  }
+
+  // Spinning HD Tungsten Mega Drill boring straight down through Dirt & Granite Rock!
+  function drawMegaDrill(ctx, t) {
+    const vib = Math.sin(t * 68) * 1.1;
+    ctx.save();
+    ctx.translate(0.5 + vib, -3.5);
+    const hg = ctx.createLinearGradient(-6, -4, 6, 2);
+    hg.addColorStop(0, '#fde047'); hg.addColorStop(0.5, '#f59e0b'); hg.addColorStop(1, '#92400e');
+    ctx.fillStyle = hg; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    pill(ctx, -6.5, -4.5, 13, 3.2, 1.2); ctx.fill(); ctx.stroke();
+    pill(ctx, -4.2, -2.2, 8.4, 5.2, 1.5); ctx.fill(); ctx.stroke();
+    const cg = ctx.createLinearGradient(-4, 3, 4, 12);
+    cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.5, '#94a3b8'); cg.addColorStop(1, '#334155');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.moveTo(-3.8, 3.0); ctx.lineTo(3.8, 3.0); ctx.lineTo(0, 12.2); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    const off = (t * 24) % 3;
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.15;
+    for (let y = 3.5 + off; y < 11.2; y += 2.8) {
+      const hw = Math.max(0.5, (1 - (y - 3) / 9.4) * 3.4);
+      ctx.beginPath(); ctx.moveTo(-hw, y); ctx.lineTo(hw, y + 1.0); ctx.stroke();
+    }
+    for (let k = 0; k < 5; k++) {
+      const sp = (t * 9 + k * 0.21) % 1;
+      const ang = -Math.PI * 0.85 + k * 0.42;
+      const sx = Math.cos(ang) * (3 + sp * 9), sy = 10.5 + Math.sin(ang) * (2 + sp * 6);
+      ctx.fillStyle = k % 2 === 0 ? '#7dd3fc' : '#fef08a';
+      ctx.globalAlpha = 1 - sp;
+      ctx.beginPath(); ctx.arc(sx, sy, 1.5 - sp * 0.8, 0, 6.28); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   // Draw a lush billowing scalloped parachute canopy with wind tilt!
@@ -237,6 +274,12 @@ function createCritterSprites(doc) {
     ctx.beginPath();
     ctx.moveTo(0, -17.2); ctx.quadraticCurveTo(-6.2, -10, -5.2, -2);
     ctx.moveTo(0, -17.2); ctx.quadraticCurveTo(6.2, -10, 5.2, -2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+    const wWave = Math.sin(t * 9) * 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-15.2, -2); ctx.quadraticCurveTo(-18.5, -5 + wWave, -21, -2 - wWave);
+    ctx.moveTo(15.2, -2);  ctx.quadraticCurveTo(18.5, -5 - wWave, 21, -2 + wWave);
     ctx.stroke();
     ctx.restore();
   }
@@ -311,7 +354,8 @@ function createCritterSprites(doc) {
     const pose = poseFor(state, opts.hasChute, opts.bombTimer || 0, opts.frozenTimer || 0);
     const id = opts.id || 0;
     const s = opts.scale || 0.86;
-    const phase = t * 7.8 + id * 1.37;
+    const isTurbo = (opts.turboTimer || 0) > 0;
+    const phase = t * (isTurbo ? 13.5 : 7.8) + id * 1.37;
     const facing = dir < 0 ? -1 : 1;
 
     // Natural smooth squash-and-stretch + bouncy waddle!
@@ -338,6 +382,9 @@ function createCritterSprites(doc) {
       tilt = dc > 0.55 ? 0.16 : -0.1; // leans back on windup, lunges into strike!
       sx = dc > 0.78 ? 1.08 : 1;
       sy = dc > 0.78 ? 0.93 : 1;
+    } else if (pose === 'drill') {
+      shiver = Math.sin(t * 64 + id) * 1.1;
+      bob = Math.abs(Math.sin(t * 32 + id)) * 1.2;
     } else if (pose === 'block') {
       sx = 1.08; sy = 0.95;
     }
@@ -349,13 +396,33 @@ function createCritterSprites(doc) {
     // Parachute canopy behind/above character (not flipped horizontally so stripes stay consistent)
     if (pose === 'chute') drawParachute(ctx, P, t, sway);
 
-    // Blocker shimmering energy barrier rings
-    if (pose === 'block') {
-      const bp = 0.5 + 0.5 * Math.sin(t * 8 + id);
+    // Golden Haste speed-streak lines trailing behind boosted critters!
+    if (isTurbo) {
       ctx.save();
-      ctx.strokeStyle = team === 0 ? `rgba(94,234,212,${0.4 + bp * 0.45})` : `rgba(253,186,116,${0.4 + bp * 0.45})`;
-      ctx.lineWidth = 2.0; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-12.5, -16); ctx.lineTo(-12.5, -1); ctx.moveTo(12.5, -16); ctx.lineTo(12.5, -1); ctx.stroke();
+      const tg = ctx.createRadialGradient(0, -10, 2, 0, -10, 15);
+      tg.addColorStop(0, 'rgba(254, 240, 138, 0.45)'); tg.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(0, -10, 15, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      const trailDir = -facing;
+      for (let k = 0; k < 3; k++) {
+        const yOff = -4 - k * 5.2, len = 6 + ((t * 25 + k * 4) % 6);
+        ctx.beginPath(); ctx.moveTo(trailDir * 8, yOff); ctx.lineTo(trailDir * (8 + len), yOff); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Holographic Blocker neon energy shields with STOP chevrons!
+    if (pose === 'block') {
+      const bp = 0.5 + 0.5 * Math.sin(t * 9 + id);
+      ctx.save();
+      const col = team === 0 ? `rgba(45,212,191,${0.48 + bp * 0.42})` : `rgba(251,146,60,${0.48 + bp * 0.42})`;
+      ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-13, -18); ctx.lineTo(-13, -1); ctx.moveTo(13, -18); ctx.lineTo(13, -1); ctx.stroke();
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-14.5, -12.5); ctx.lineTo(-16.8, -9.5); ctx.lineTo(-14.5, -6.5);
+      ctx.moveTo(14.5, -12.5);  ctx.lineTo(16.8, -9.5);  ctx.lineTo(14.5, -6.5);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -486,7 +553,7 @@ function createCritterSprites(doc) {
       drawGlossyEye(-0.8, eyeY, 2.25, 0.55, 0.15);
       drawGlossyEye(4.2, eyeY, 2.25, 0.55, 0.15);
 
-      if (pose === 'block' || pose === 'dig' || pose === 'build' || team === 1) {
+      if (pose === 'block' || pose === 'dig' || pose === 'build' || pose === 'drill' || team === 1) {
         // Expressive eyebrows!
         ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
         const angB = pose === 'block' ? 1.5 : pose === 'dig' || pose === 'build' ? 1.0 : 0.7;
@@ -496,7 +563,7 @@ function createCritterSprites(doc) {
         ctx.stroke();
       }
 
-      if (pose === 'dig' || pose === 'build') {
+      if (pose === 'dig' || pose === 'build' || pose === 'drill') {
         // Determined concentration mouth with cute pink tongue sticking out!
         ctx.strokeStyle = INK; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(0.2, eyeY + 3.1); ctx.lineTo(3.8, eyeY + 2.9); ctx.stroke();
@@ -591,6 +658,8 @@ function createCritterSprites(doc) {
     } else if (pose === 'build') {
       const bc = (t * 2.0 + id * 0.3) % 1;
       drawBuilderTools(ctx, bc);
+    } else if (pose === 'drill') {
+      drawMegaDrill(ctx, t);
     }
 
     ctx.fillStyle = P.bodyMid; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
@@ -871,7 +940,123 @@ function createCritterSprites(doc) {
     }
   }
 
-  return { drawCritter, drawSpawnBurrow, drawGoalBurrow, drawProjectile, poseFor, frameOf, spawnExplosion, drawParticles, FRAMES };
+  function drawMine(ctx, team, x, y, t) {
+    const blink = Math.sin(t * 10) > 0, pulse = (t * 1.4) % 1;
+    ctx.save();
+    ctx.strokeStyle = blink ? 'rgba(239,68,68,0.45)' : 'rgba(94,234,212,0.45)'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(x, y - 3, 5 + pulse * 9, Math.PI, 0); ctx.stroke();
+    const mg = ctx.createRadialGradient(x - 2, y - 5, 1, x, y - 2, 7.5);
+    mg.addColorStop(0, '#64748b'); mg.addColorStop(0.55, '#1e293b'); mg.addColorStop(1, '#020617');
+    ctx.fillStyle = mg; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(x, y - 1, 6.4, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.fillRect(x - 7, y - 2, 14, 2.2);
+    const led = blink ? '#ef4444' : (team === 0 ? '#2dd4bf' : '#fb923c');
+    ctx.fillStyle = led; ctx.beginPath(); ctx.arc(x, y - 6.8, 2.4, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x - 0.6, y - 7.3, 0.8, 0, 6.28); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSpring(ctx, x, y, bounceAnim, t) {
+    const lift = bounceAnim > 0 ? Math.sin((bounceAnim / 12) * Math.PI) * 6.5 : 0;
+    ctx.save();
+    ctx.fillStyle = '#475569'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+    pill(ctx, x - 7.5, y - 2.2, 15, 2.8, 1); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2.1; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 2); ctx.lineTo(x + 5, y - 4.5 - lift * 0.35);
+    ctx.lineTo(x - 5, y - 7.0 - lift * 0.7); ctx.lineTo(x + 5, y - 9.5 - lift); ctx.stroke();
+    const pg = ctx.createLinearGradient(x, y - 13 - lift, x, y - 8 - lift);
+    pg.addColorStop(0, '#c084fc'); pg.addColorStop(1, '#6d28d9');
+    ctx.fillStyle = pg; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    pill(ctx, x - 8.5, y - 12.8 - lift, 17, 4.2, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f5d0fe'; ctx.fillRect(x - 5.5, y - 12.0 - lift, 11, 1.1);
+    if (bounceAnim > 0) {
+      const a = bounceAnim / 12;
+      ctx.strokeStyle = `rgba(192, 132, 252, ${a.toFixed(2)})`; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(x, y - 14 - lift, 6 + (1 - a) * 10, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawZone(ctx, x, y, r, life, type, t) {
+    ctx.save();
+    if (type === 2) {
+      const prog = 1 - Math.max(0, Math.min(1, life / 28));
+      const curR = r * (0.28 + prog * 0.85), alpha = (1 - prog) * 0.92;
+      const vg = ctx.createRadialGradient(x, y, curR * 0.2, x, y, curR);
+      vg.addColorStop(0, `rgba(192, 132, 252, ${(alpha * 0.35).toFixed(2)})`);
+      vg.addColorStop(0.75, `rgba(232, 121, 249, ${(alpha * 0.55).toFixed(2)})`);
+      vg.addColorStop(1, 'rgba(139, 92, 246, 0)');
+      ctx.fillStyle = vg; ctx.beginPath(); ctx.arc(x, y, curR, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = `rgba(240, 171, 252, ${alpha.toFixed(2)})`; ctx.lineWidth = 3.2 * (1 - prog) + 1;
+      ctx.beginPath(); ctx.arc(x, y, curR, 0, 6.28); ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`; ctx.lineWidth = 1.4;
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * 6.28 + t * 5;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(a) * curR * 0.3, y + Math.sin(a) * curR * 0.3);
+        ctx.lineTo(x + Math.cos(a + 0.14) * curR * 0.65, y + Math.sin(a + 0.14) * curR * 0.65);
+        ctx.lineTo(x + Math.cos(a) * curR, y + Math.sin(a) * curR); ctx.stroke();
+      }
+    } else if (type === 1) {
+      const alpha = Math.min(1, life / 25);
+      const hg = ctx.createRadialGradient(x, y, 4, x, y, r);
+      hg.addColorStop(0, `rgba(254, 240, 138, ${(0.28 * alpha).toFixed(2)})`);
+      hg.addColorStop(1, `rgba(245, 158, 11, ${(0.06 * alpha).toFixed(2)})`);
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = `rgba(250, 204, 21, ${(0.8 * alpha).toFixed(2)})`; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.arc(x, y, r, t * 2, t * 2 + 6.28); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.85 * alpha).toFixed(2)})`; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        const p = (t * 1.4 + k * 0.33) % 1, cy = y + 16 - p * 32, cx = x + (k - 1) * 14;
+        ctx.globalAlpha = (1 - Math.abs(p - 0.5) * 2) * alpha;
+        ctx.beginPath(); ctx.moveTo(cx - 4, cy + 3); ctx.lineTo(cx, cy - 2); ctx.lineTo(cx + 4, cy + 3); ctx.stroke();
+      }
+    } else {
+      const alpha = Math.min(1, life / 25);
+      const fg = ctx.createRadialGradient(x, y, 4, x, y, r);
+      fg.addColorStop(0, `rgba(186, 230, 253, ${(0.30 * alpha).toFixed(2)})`);
+      fg.addColorStop(0.75, `rgba(56, 189, 248, ${(0.18 * alpha).toFixed(2)})`);
+      fg.addColorStop(1, 'rgba(14, 165, 233, 0.04)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(0.85 * alpha).toFixed(2)})`; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.arc(x, y, r, -t * 1.6, -t * 1.6 + 6.28); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.85 * alpha).toFixed(2)})`; ctx.lineWidth = 1.2;
+      for (let k = 0; k < 5; k++) {
+        const a = t * 1.2 + k * 1.26, dist = r * (0.28 + (k % 2) * 0.34);
+        const sx = x + Math.cos(a) * dist, sy = y + Math.sin(a) * dist;
+        for (let b = 0; b < 3; b++) {
+          const ba = a + (b * Math.PI) / 3;
+          ctx.beginPath(); ctx.moveTo(sx - Math.cos(ba) * 3.5, sy - Math.sin(ba) * 3.5); ctx.lineTo(sx + Math.cos(ba) * 3.5, sy + Math.sin(ba) * 3.5); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function spawnExitBurst(list, x, y, team) {
+    const cols = team === 0 ? ['#5eead4', '#4ade80', '#fef08a'] : ['#fdba74', '#fb7185', '#fef08a'];
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI + (k / 9) * Math.PI + (Math.random() - 0.5) * 0.3, sp = 1.2 + Math.random() * 2.2;
+      list.push({ x, y: y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.2, life: 28, maxLife: 28, size: 2.6, color: cols[k % cols.length], grav: 0.06, rot: k });
+    }
+  }
+
+  function spawnWeldSparks(list, x, y) {
+    for (let k = 0; k < 18; k++) {
+      const ox = (Math.random() - 0.5) * 44;
+      list.push({ x: x + ox, y, vx: (Math.random() - 0.5) * 2.2, vy: -1.2 - Math.random() * 2.4, life: 22, maxLife: 22, size: 2.0, color: k % 2 ? '#e0f2fe' : '#fde047', grav: 0.14, rot: k });
+    }
+  }
+
+  function spawnDrillSparks(list, x, y) {
+    for (let k = 0; k < 8; k++) {
+      const a = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7, sp = 1.4 + Math.random() * 2.4;
+      list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 18, maxLife: 18, size: 2.0, color: k % 2 ? '#7dd3fc' : '#fef08a', grav: 0.14, rot: k });
+    }
+  }
+
+  return { drawCritter, drawSpawnBurrow, drawGoalBurrow, drawProjectile, drawMine, drawSpring, drawZone, poseFor, frameOf, spawnExplosion, spawnExitBurst, spawnWeldSparks, spawnDrillSparks, drawParticles, FRAMES };
 }
 // SPRITES-END
 export { createCritterSprites };

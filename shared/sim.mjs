@@ -19,8 +19,8 @@ export const STEEL = 3;  // Indestructible borders & gate decks
 export const STAIRS = 4; // Player-built ramps
 export const HAZARD = 5; // Biome hazard (lava / acid / icewater / quicksand / plasma)
 
-export const STATE_CODES = { walk: 0, fall: 1, dig: 2, build: 3, block: 4 };
-export const SECRET_POOL = ['mine', 'freeze', 'spring', 'blocker', 'parachute'];
+export const STATE_CODES = { walk: 0, fall: 1, dig: 2, build: 3, block: 4, drill: 5 };
+export const SECRET_POOL = ['mine', 'freeze', 'spring', 'blocker', 'parachute', 'drill', 'bridge', 'vortex', 'turbo'];
 
 function hash2(x, y) {
   let n = (x * 374761393 + y * 668265263) ^ 0x5bf03635;
@@ -34,10 +34,17 @@ export function isSolid(m) {
 
 function dealSecrets() {
   const pool = ['mortar', ...SECRET_POOL];
-  const first = Math.random() < 0.72 ? 'mortar' : pool[Math.floor(Math.random() * pool.length)];
-  const rest = pool.filter(t => t !== first);
-  const second = rest[Math.floor(Math.random() * rest.length)];
-  return [first, second];
+  const picked = [];
+  // Guarantee rich variety including the new power tools!
+  const first = Math.random() < 0.55 ? 'mortar' : pool[Math.floor(Math.random() * pool.length)];
+  picked.push(first);
+  const newTools = ['drill', 'bridge', 'vortex', 'turbo'].filter(t => !picked.includes(t));
+  if (Math.random() < 0.85) picked.push(newTools[Math.floor(Math.random() * newTools.length)]);
+  while (picked.length < 3) {
+    const rest = pool.filter(t => !picked.includes(t));
+    picked.push(rest[Math.floor(Math.random() * rest.length)]);
+  }
+  return picked;
 }
 
 export class BurrowSim {
@@ -72,7 +79,7 @@ export class BurrowSim {
     this.pendingEvents = [];
 
     this.teams = [0, 1].map((id) => {
-      const [s1, s2] = dealSecrets();
+      const [s1, s2, s3] = dealSecrets();
       return {
         id,
         spawnQueue: TOTAL_CRITTERS,
@@ -88,7 +95,8 @@ export class BurrowSim {
           { id: 'stairs', count: 5, secret: false, revealed: true },
           { id: 'bomb', count: 5, secret: false, revealed: true },
           { id: s1, count: 5, secret: true, revealed: false },
-          { id: s2, count: 5, secret: true, revealed: false }
+          { id: s2, count: 5, secret: true, revealed: false },
+          { id: s3, count: 5, secret: true, revealed: false }
         ]
       };
     });
@@ -154,6 +162,47 @@ export class BurrowSim {
     return null;
   }
 
+  carveDrillCircle(cx, cy, r) {
+    let carved = 0, rockBroken = 0;
+    const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
+    const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 7, Math.ceil(cy + r));
+    const r2 = r * r;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy <= r2) {
+          const i = y * W + x, m = this.grid[i];
+          if (m === DIRT || m === STAIRS) { this.grid[i] = EMPTY; carved++; }
+          else if (m === ROCK) { this.grid[i] = EMPTY; carved++; rockBroken++; }
+        }
+      }
+    }
+    if (carved > 0) this.pendingTerrainOps.push({ op: 'drill', x: Math.round(cx), y: Math.round(cy), r });
+    return { carved, rockBroken };
+  }
+
+  buildSteelBridge(cx, cy, halfW = 24) {
+    const x0 = Math.max(8, Math.round(cx - halfW)), x1 = Math.min(W - 9, Math.round(cx + halfW));
+    const y0 = Math.max(12, Math.min(H - 28, Math.round(cy)));
+    let placed = 0;
+    for (let y = y0; y < y0 + 5 && y < H - 8; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * W + x;
+        if (this.grid[i] === EMPTY || this.grid[i] === STAIRS) { this.grid[i] = STEEL; placed++; }
+      }
+    }
+    if (placed > 0) this.pendingTerrainOps.push({ op: 'bridge', x: x0, y: y0, w: x1 - x0 + 1 });
+    return placed > 0;
+  }
+
+  forfeit(teamId) {
+    if (this.ended || (teamId !== 0 && teamId !== 1)) return false;
+    this.ended = true;
+    this.winner = 1 - teamId;
+    this.endReason = `${teamId === 0 ? 'Mosskins' : 'Embers'} forfeited!`;
+    return true;
+  }
+
   findCritterById(id, teamId) {
     return this.critters.find(c => c.id === id && c.team === teamId && c.state !== 'dead' && c.state !== 'exited') || null;
   }
@@ -194,7 +243,7 @@ export class BurrowSim {
     if (this.ended) return false;
     const team = this.teams[teamId];
     const slotIdx = cmd.slot | 0;
-    if (!team || slotIdx < 0 || slotIdx > 4) return false;
+    if (!team || slotIdx < 0 || slotIdx > 5) return false;
     const slot = team.tools[slotIdx];
     if (!slot || slot.count <= 0) return false;
 
@@ -290,7 +339,7 @@ export class BurrowSim {
     if (tid === 'freeze') {
       const fx = Math.max(8, Math.min(W - 8, Number(cmd.x) || W / 2));
       const fy = Math.max(8, Math.min(H - 8, Number(cmd.y) || H / 2));
-      this.zones.push({ x: fx, y: fy, r: 42, life: 165 });
+      this.zones.push({ x: fx, y: fy, r: 42, life: 165, type: 0 });
       slot.count--;
       reveal();
       this.pendingEvents.push({ type: 'freeze', x: Math.round(fx), y: Math.round(fy) });
@@ -298,6 +347,64 @@ export class BurrowSim {
         if (c.team !== teamId && c.state !== 'dead' && c.state !== 'exited') {
           const dx = c.x - fx, dy = (c.y - 4) - fy;
           if (dx * dx + dy * dy <= 42 * 42) c.frozenTimer = 165;
+        }
+      }
+      return true;
+    }
+
+    if (tid === 'drill') {
+      const c = this.findCritterById(cmd.critterId, teamId);
+      if (!c) return false;
+      c.state = 'drill';
+      c.digProgress = 0;
+      c.digTicks = 0;
+      slot.count--;
+      reveal();
+      this.pendingEvents.push({ type: 'drill', x: Math.round(c.x), y: Math.round(c.y) });
+      return true;
+    }
+
+    if (tid === 'bridge') {
+      const bx = Math.max(24, Math.min(W - 24, Number(cmd.x) || W / 2));
+      const by = Math.max(24, Math.min(H - 30, Number(cmd.y) || H / 2));
+      if (!this.buildSteelBridge(bx, by, 24)) return false;
+      slot.count--;
+      reveal();
+      this.pendingEvents.push({ type: 'bridge', x: Math.round(bx), y: Math.round(by) });
+      return true;
+    }
+
+    if (tid === 'vortex') {
+      const vx = Math.max(12, Math.min(W - 12, Number(cmd.x) || W / 2));
+      const vy = Math.max(12, Math.min(H - 12, Number(cmd.y) || H / 2));
+      this.zones.push({ x: vx, y: vy, r: 48, life: 28, type: 2 });
+      slot.count--;
+      reveal();
+      this.pendingEvents.push({ type: 'vortex', x: Math.round(vx), y: Math.round(vy) });
+      for (const c of this.critters) {
+        if (c.team !== teamId && c.state !== 'dead' && c.state !== 'exited') {
+          const dx = c.x - vx, dy = (c.y - 4) - vy;
+          if (dx * dx + dy * dy <= 48 * 48) {
+            const push = dx === 0 ? (c.team === 0 ? -1 : 1) : Math.sign(dx);
+            c.state = 'fall'; c.fallStartY = c.y;
+            c.vx = push * 3.8; c.vy = -4.8; c.dir = push;
+          }
+        }
+      }
+      return true;
+    }
+
+    if (tid === 'turbo') {
+      const tx = Math.max(12, Math.min(W - 12, Number(cmd.x) || W / 2));
+      const ty = Math.max(12, Math.min(H - 12, Number(cmd.y) || H / 2));
+      this.zones.push({ x: tx, y: ty, r: 48, life: 150, type: 1, team: teamId });
+      slot.count--;
+      reveal();
+      this.pendingEvents.push({ type: 'turbo', x: Math.round(tx), y: Math.round(ty) });
+      for (const c of this.critters) {
+        if (c.team === teamId && c.state !== 'dead' && c.state !== 'exited') {
+          const dx = c.x - tx, dy = (c.y - 4) - ty;
+          if (dx * dx + dy * dy <= 48 * 48) c.turboTimer = 180;
         }
       }
       return true;
@@ -322,7 +429,7 @@ export class BurrowSim {
       fallStartY: sp.y,
       hasChute: false,
       bombTimer: 0,
-      frozenTimer: 0,
+      frozenTimer: 0, turboTimer: 0,
       digDx: sp.dir, digDy: 0, digProgress: 0, digTicks: 0,
       buildSteps: 0, buildTimer: 0
     });
@@ -496,6 +603,8 @@ export class BurrowSim {
       const stairIdx = slotOf('stairs');
       const bombIdx = slotOf('bomb');
       const blockIdx = slotOf('blocker');
+      const drillIdx = slotOf('drill');
+      const bridgeIdx = slotOf('bridge');
       const scoreRoll = (r) => (r.outcome === 'goal' ? -700 + r.steps * 0.06 : r.bestDist + (r.outcome === 'hazard' || r.outcome === 'splat' ? 320 : 0));
 
       // 2A-0. IF ARMY BOUNCED OFF A ROCK/DIRT BARRIER ON ITS WAY TO GOAL (`spawnRoll.firstWall`), BREAK THROUGH IT!
@@ -557,6 +666,14 @@ export class BurrowSim {
           if (hit) { atEdge = hit; le = e; break; }
         }
         if (atEdge) {
+          // Instant mortar-proof Steel Bridge across fatal chasm!
+          if (bridgeIdx >= 0 && !this.aiRecentNear(ai, 'bridge', atEdge.x + atEdge.dir * 22, atEdge.y + 1, 36, 240)) {
+            const bx = atEdge.x + atEdge.dir * 22, by = atEdge.y + 1;
+            if (this.applyTool(myTeam, { slot: bridgeIdx, x: bx, y: by })) {
+              this.aiRecord(ai, 'bridge', bx, by);
+              ai.aiCooldown = 34; return;
+            }
+          }
           // Prefer STAIRS right at the fatal lip if building a bridge improves the rollout or moves closer to goal!
           if (stairIdx >= 0 && !this.aiRecentNear(ai, 'stairs', atEdge.x, atEdge.y, 18, 160)) {
             let sx = atEdge.x, sy = atEdge.y, steps = 0;
@@ -656,6 +773,16 @@ export class BurrowSim {
               }
             }
           }
+          // Try MEGA DRILL straight through Dirt OR Granite ROCK when goal is below!
+          if (drillIdx >= 0 && goal.y > c.y + 22 && !this.aiRecentNear(ai, 'drill', c.x, c.y, 28, 220)) {
+            const matBelow = this.getMat(c.x, c.y + 8);
+            if ((matBelow === DIRT || matBelow === ROCK) && c.y < H - 70) {
+              const gain = 115;
+              if (!bestMove || gain > bestMove.gain) {
+                bestMove = { gain, tool: 'drill', x: c.x, y: c.y, cmd: { slot: drillIdx, critterId: c.id } };
+              }
+            }
+          }
           // Try BOMB if granite ROCK blocks the direct path to goal!
           if (bombIdx >= 0 && !this.aiRecentNear(ai, 'bomb', c.x, c.y, 38, 220)) {
             const direct = Math.atan2(goal.y - c.y, goal.x - c.x);
@@ -712,6 +839,22 @@ export class BurrowSim {
               if (this.applyTool(myTeam, { slot: mortarIdx, critterId: shooter.id, vx, vy })) { fired = true; break; }
             }
           }
+        }
+      }
+
+      const vortexIdx = slotOf('vortex');
+      if (!fired && vortexIdx >= 0 && enemyCritters.length >= 2) {
+        const { target, score } = this.aiFindBestCluster(enemyCritters, 44);
+        if (target && score >= 2.2 && !this.aiRecentNear(ai, 'vortex', target.x, target.y, 44, 160)) {
+          if (this.applyTool(myTeam, { slot: vortexIdx, x: target.x, y: target.y })) { this.aiRecord(ai, 'vortex', target.x, target.y); fired = true; }
+        }
+      }
+
+      const turboIdx = slotOf('turbo');
+      if (!fired && turboIdx >= 0 && myCritters.length >= 4) {
+        const { target, score } = this.aiFindBestCluster(myCritters, 44);
+        if (target && score >= 3 && !target.turboTimer && !this.aiRecentNear(ai, 'turbo', target.x, target.y, 50, 220)) {
+          if (this.applyTool(myTeam, { slot: turboIdx, x: target.x, y: target.y })) { this.aiRecord(ai, 'turbo', target.x, target.y); fired = true; }
         }
       }
 
@@ -794,6 +937,7 @@ export class BurrowSim {
         this.teams[c.team].dead++;
         continue;
       }
+      if (c.turboTimer > 0) c.turboTimer--;
       if (c.frozenTimer > 0) { c.frozenTimer--; continue; }
       if (c.state === 'block') {
         if (!isSolid(this.getMat(c.x, c.y + 1))) { c.state = 'fall'; c.fallStartY = c.y; }
@@ -825,7 +969,7 @@ export class BurrowSim {
         continue;
       }
       if (c.state === 'dig') {
-        c.digTicks++;
+        c.digTicks += c.turboTimer > 0 ? 2 : 1;
         if (c.digTicks % 4 === 0) {
           const tx = c.x + c.digDx * 7.2, ty = (c.y - 4) + c.digDy * 7.2;
           const { carved, hitHard } = this.carveDigCircle(tx, ty, 6.2);
@@ -847,8 +991,25 @@ export class BurrowSim {
         }
         continue;
       }
+      if (c.state === 'drill') {
+        c.digTicks += c.turboTimer > 0 ? 2 : 1;
+        if (c.digTicks % 3 === 0) {
+          const { carved, rockBroken } = this.carveDrillCircle(c.x, c.y + 3, 7.2);
+          if (carved > 0) {
+            c.y = Math.min(H - 14, c.y + 2.2);
+            c.digProgress++;
+            if (rockBroken > 0 && c.digProgress % 4 === 0) this.pendingEvents.push({ type: 'drill_spark', x: Math.round(c.x), y: Math.round(c.y + 2) });
+            if (c.digProgress > 34) c.state = 'walk';
+          } else {
+            c.y += 2;
+            c.state = isSolid(this.getMat(c.x, c.y + 2)) ? 'walk' : 'fall';
+            c.fallStartY = c.y;
+          }
+        }
+        continue;
+      }
       if (c.state === 'build') {
-        c.buildTimer++;
+        c.buildTimer += c.turboTimer > 0 ? 2 : 1;
         if (c.buildTimer % 7 === 0) {
           const bx = Math.round(c.x), by = Math.round(c.y);
           if (isSolid(this.getMat(bx + c.dir * 6, by - 7))) { c.dir *= -1; c.state = 'walk'; continue; }
@@ -874,7 +1035,7 @@ export class BurrowSim {
       if (!isSolid(this.getMat(c.x, c.y + 1)) && !isSolid(this.getMat(c.x, c.y + 2))) {
         c.state = 'fall'; c.fallStartY = c.y; c.vy = 0.25; continue;
       }
-      const nx = c.x + c.dir * 0.85;
+      const nx = c.x + c.dir * (c.turboTimer > 0 ? 1.55 : 0.85);
       if (nx < 8 || nx > W - 8) { c.dir *= -1; continue; }
       if (isSolid(this.getMat(nx, c.y - 1))) {
         let climbed = false;
@@ -940,8 +1101,16 @@ export class BurrowSim {
     }
 
     for (let i = this.zones.length - 1; i >= 0; i--) {
-      this.zones[i].life--;
-      if (this.zones[i].life <= 0) this.zones.splice(i, 1);
+      const z = this.zones[i];
+      if (z.type === 1) {
+        for (const c of this.critters) {
+          if (c.team === z.team && c.state !== 'dead' && c.state !== 'exited') {
+            if ((c.x - z.x) ** 2 + (c.y - z.y) ** 2 <= z.r * z.r) c.turboTimer = Math.max(c.turboTimer || 0, 120);
+          }
+        }
+      }
+      z.life--;
+      if (z.life <= 0) this.zones.splice(i, 1);
     }
 
     // Alive counts & prune
@@ -997,14 +1166,15 @@ export class BurrowSim {
           STATE_CODES[c.state] ?? 0,
           c.hasChute ? 1 : 0,
           c.bombTimer,
-          c.frozenTimer
+          c.frozenTimer,
+          c.turboTimer || 0
         ]),
       projectiles: this.projectiles.map(p => [p.team, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]),
       // Anti-cheat filter: enemy mines are NEVER sent over the network!
       hazards: this.hazards
         .filter(h => h.type !== 'mine' || h.team === teamId)
         .map(h => [h.type === 'mine' ? 0 : 1, h.team, h.x, h.y, h.bounceAnim || 0]),
-      zones: this.zones.map(z => [Math.round(z.x), Math.round(z.y), z.r, z.life]),
+      zones: this.zones.map(z => [Math.round(z.x), Math.round(z.y), z.r, z.life, z.type || 0]),
       terrainOps,
       events
     };

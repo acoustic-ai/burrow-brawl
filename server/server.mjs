@@ -265,6 +265,21 @@ attachWebSocketServer(server, (client) => {
       return;
     }
 
+    if (msg.type === 'forfeit') {
+      const room = client._room;
+      if (!room || !room.sim || room.sim.ended) return;
+      if (room.sim.forfeit(client._teamId)) {
+        room.broadcastEnd();
+        room.stopLoop();
+      }
+      return;
+    }
+
+    if (msg.type === 'leave_room') {
+      leaveCurrentRoom(client);
+      return;
+    }
+
     if (msg.type === 'rematch') {
       const room = client._room;
       if (!room) return;

@@ -375,6 +375,10 @@ export function createBurrowAudio() {
     exit: (p) => { if (p) { sfxTone(698, 698, 0.11, 'triangle', 0.13, true, 0); sfxTone(830, 830, 0.15, 'triangle', 0.13, true, 0.045); } else sfxTone(392, 311, 0.14, 'sawtooth', 0.08); },
     reveal: () => { [440, 554, 659, 880].forEach((hz, i) => sfxTone(hz, hz * 1.02, 0.24, 'sawtooth', 0.08, true, i * 0.03)); },
     fanfare: (won) => { (won ? [523, 659, 784, 1046] : [415, 370, 311, 261]).forEach((hz, i) => sfxTone(hz, hz, 0.28, 'triangle', 0.16, true, i * 0.09)); },
-    unlockPro: () => { [523, 659, 784, 1046, 1318].forEach((hz, i) => sfxTone(hz, hz * 1.01, 0.25, 'triangle', 0.15, true, i * 0.06)); }
+    unlockPro: () => { [523, 659, 784, 1046, 1318].forEach((hz, i) => sfxTone(hz, hz * 1.01, 0.25, 'triangle', 0.15, true, i * 0.06)); },
+    drill: () => { sfxTone(150, 95, 0.11, 'sawtooth', 0.14); sfxTone(620, 420, 0.07, 'square', 0.08, false, 0.02); },
+    bridge: () => { sfxTone(220, 440, 0.10, 'triangle', 0.14); sfxTone(880, 1320, 0.12, 'square', 0.09, true, 0.05); },
+    vortex: () => { sfxTone(740, 140, 0.28, 'sawtooth', 0.16, true); sfxTone(320, 980, 0.22, 'sine', 0.13, true, 0.04); },
+    turbo: () => { [440, 587, 784, 1174].forEach((hz, i) => sfxTone(hz, hz * 1.12, 0.16, 'triangle', 0.12, true, i * 0.035)); }
   };
 }
