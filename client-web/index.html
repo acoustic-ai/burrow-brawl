@@ -465,7 +465,7 @@
       const pct = Math.min(50, Math.abs(wind) * 38); wb.style.left = wind >= 0 ? '50%' : `${50 - pct}%`; wb.style.width = `${pct}%`;
       for (const op of (msg.terrainOps || [])) { applyTerrainOp(op); if (op.op === 'stairs') AudioFX.stair(); else if (op.op === 'dig') AudioFX.dig(); }
       for (const e of (msg.events || [])) {
-        if (e.type === 'boom') { AudioFX.boom(Boolean(e.rockBroken)); shake = Math.min(9, shake + 5.5); Sprites.spawnExplosion(particles, e.x, e.y, Boolean(e.rockBroken)); if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 }); }
+        if (e.type === 'boom') { AudioFX.boom(Boolean(e.rockBroken)); shake = Math.min(9, shake + 5.5); Sprites.spawnExplosion(particles, e.x, e.y, Boolean(e.rockBroken)); if (!e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'BOOM!', color: '#fde047', life: 32 }); if (e.rockBroken) popups.push({ x: e.x, y: e.y - 12, text: 'ROCK SHATTERED!', color: '#bae6fd', life: 48 }); }
         else if (e.type === 'clink') { AudioFX.clink(); popups.push({ x: e.x, y: e.y, text: 'ROCK! BOMB IT', color: '#e2e8f0', life: 44 }); }
         else if (e.type === 'launch') AudioFX.launch(); else if (e.type === 'freeze') AudioFX.freeze(); else if (e.type === 'exit') AudioFX.exit(e.team === myTeam);
         else if (e.type === 'secret_revealed' && e.team !== myTeam) { AudioFX.reveal(); popups.push({ x: W / 2, y: 46, text: `ENEMY USED ${e.toolId.toUpperCase()}!`, color: '#fdba74', life: 64 }); }
@@ -719,11 +719,11 @@
     for (const h of hazards) { ctx.fillStyle = h[0] === 0 ? '#5eead4' : '#a78bfa'; ctx.beginPath(); ctx.arc(h[2], h[3] - 2, 4.5, Math.PI, 0); ctx.fill(); }
     for (const c of critters) {
       // c = [id, team, x, y, dir, stateCode, hasChute, bombTimer, frozenTimer]
-      ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(Math.round(c[2] - 5), Math.round(c[3]), 10, 2);
-      Sprites.drawCritter(ctx, c[1], c[2], c[3], c[4], c[5], animTime * 0.555, { id: c[0], hasChute: c[6], bombTimer: c[7], frozenTimer: c[8] });
+      ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(c[2], c[3] + 0.5, 6.2, 1.9, 0, 0, 6.28); ctx.fill();
+      Sprites.drawCritter(ctx, c[1], c[2], c[3], c[4], c[5], animTime * 0.555, { id: c[0], hasChute: c[6], bombTimer: c[7], frozenTimer: c[8], scale: 0.78 });
     }
     drawLobbyBurrows();
-    for (const p of projectiles) { ctx.fillStyle = '#0f172a'; ctx.strokeStyle = p[0] === 0 ? '#5eead4' : '#fdba74'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(p[1], p[2], 4.6, 0, 6.28); ctx.fill(); ctx.stroke(); }
+    for (const p of projectiles) { Sprites.drawProjectile(ctx, p[0], p[1], p[2], animTime); }
     const s = myTools[selectedSlot];
     if (inMatch && pointer.down && s) {
       if (s.id === 'dig' && pointer.anchor) { const ax = pointer.anchor[2], ay = pointer.anchor[3] - 4; ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(pointer.digAngle) * 30, ay + Math.sin(pointer.digAngle) * 30); ctx.stroke(); }

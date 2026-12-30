@@ -1,368 +1,38 @@
-// Burrow Brawl — High-Definition 24x24 Cute 16-bit Pixel-Art Burrows & Cozy Hobbit Doorways
-// Pre-rendered pixel-by-pixel once into tiny offscreen canvases (mirrored for both facings)
-// and blitted with nearest-neighbor crispness. Feet sit on y = 23 so draw at (x - 12*s, y - 24*s).
+// Burrow Brawl — 21st-Century HD Illustrated Characters, Sweeping Action FX & Cozy Hobbit Burrows
+// Retro arcade charm (bold dark ink outlines, vibrant palettes, snappy squash-and-stretch)
+// upgraded with smooth HD vector illustration, radial shading, rim-lighting, glossy blinking eyes,
+// sweeping pickaxe motion arcs, sizzling cartoon bombs, and multi-layered comic explosions!
 // SPRITES-BEGIN
 function createCritterSprites(doc) {
-  const SW = 24, SH = 24;
   const PAL = [
-    // Team 0: Mosskins — plump mint-teal forest burrows with golden helmet & clover sprout
+    // Team 0: Mosskins — Plump Mint-Teal Forest Miners with Golden Hard-Hat, Cyan Headlamp & Clover Sprout
     {
-      body: '#14b8a6', light: '#5eead4', belly: '#ccfbf1', dark: '#0f766e',
-      ear: '#2dd4bf', earIn: '#fda4af',
-      hat: '#facc15', hatL: '#fef9c3', hatD: '#ca8a04', lamp: '#e0f2fe',
-      crestA: '#4ade80', crestB: '#86efac', crestStem: '#15803d',
-      canopyA: '#22c55e', canopyB: '#fef9c3', canopyC: '#14b8a6',
-      blush: '#fda4af', glow: 'rgba(45,212,191,0.55)', roof: '#22c55e', flag: '#2dd4bf'
+      bodyDark: '#0f766e', bodyMid: '#14b8a6', bodyLight: '#5eead4', belly: '#ccfbf1',
+      earOuter: '#14b8a6', earInner: '#fda4af', blush: 'rgba(251, 113, 133, 0.58)',
+      hatTop: '#fef08a', hatMid: '#facc15', hatDark: '#ca8a04', hatRim: '#a16207',
+      lampCore: '#ffffff', lampGlow: 'rgba(125, 211, 252, 0.55)',
+      crestStem: '#15803d', crestA: '#22c55e', crestB: '#86efac',
+      bootDark: '#3f2212', bootMid: '#6b3a1e', bootHi: '#9a5b32',
+      canopy: ['#22c55e', '#fef9c3', '#14b8a6'],
+      roofA: '#4ade80', roofB: '#15803d', flag: '#2dd4bf', glow: 'rgba(45, 212, 191, 0.62)',
+      iris: '#0f172a', accent: '#5eead4', spark: '#fef08a'
     },
-    // Team 1: Embers — plump warm tangerine cinder burrows with charcoal-gold miner hat & flame tuft
+    // Team 1: Embers — Plump Fiery Tangerine Magma Miners with Slate-Gold Helmet, Amber Headlamp & Flame Plume
     {
-      body: '#f97316', light: '#fdba74', belly: '#ffedd5', dark: '#c2410c',
-      ear: '#fb923c', earIn: '#fecdd3',
-      hat: '#334155', hatL: '#64748b', hatD: '#facc15', lamp: '#fef08a',
-      crestA: '#facc15', crestB: '#fef08a', crestStem: '#ef4444',
-      canopyA: '#fb7185', canopyB: '#fff7ed', canopyC: '#f97316',
-      blush: '#fb7185', glow: 'rgba(251,146,60,0.55)', roof: '#ea580c', flag: '#fb923c'
+      bodyDark: '#b91c1c', bodyMid: '#f97316', bodyLight: '#fdba74', belly: '#ffedd5',
+      earOuter: '#ea580c', earInner: '#fecdd3', blush: 'rgba(244, 63, 94, 0.55)',
+      hatTop: '#64748b', hatMid: '#334155', hatDark: '#1e293b', hatRim: '#facc15',
+      lampCore: '#fef9c3', lampGlow: 'rgba(251, 191, 36, 0.62)',
+      crestStem: '#dc2626', crestA: '#f97316', crestB: '#fef08a',
+      bootDark: '#1e293b', bootMid: '#475569', bootHi: '#94a3b8',
+      canopy: ['#fb7185', '#fff7ed', '#f97316'],
+      roofA: '#fb923c', roofB: '#9a3412', flag: '#fb923c', glow: 'rgba(251, 146, 60, 0.62)',
+      iris: '#1e1b4b', accent: '#fdba74', spark: '#fde047'
     }
   ];
 
-  const OUT = '#0b1020', EYE = '#ffffff', PUP = '#0b1020', GLINT = '#ffffff';
-  const BOOT = '#452617', BOOTH = '#7c4a2d', GLOVE = '#f8fafc', GLOVED = '#cbd5e1';
-  const WOOD = '#c0842c', WOODL = '#eab308', WOODD = '#78350f';
-  const STEEL = '#f1f5f9', STEELD = '#64748b';
-  const MOUTH = '#7f1d1d', TONGUE = '#fb7185', SWEAT = '#7dd3fc', STAR = '#fef08a';
-
-  // Walk has 6 frames (frame 4 is a cute natural blink!)
+  const INK = '#0b1020';
   const FRAMES = { walk: 6, fall: 2, chute: 2, dig: 4, build: 4, block: 2, panic: 2, cheer: 2, frozen: 1 };
-
-  function grid() { return { px: new Array(SW * SH).fill(null), ol: new Uint8Array(SW * SH) }; }
-  function set(g, x, y, c, outline = true) {
-    x = Math.round(x); y = Math.round(y);
-    if (x < 0 || y < 0 || x >= SW || y >= SH) return;
-    g.px[y * SW + x] = c; g.ol[y * SW + x] = outline ? 1 : 0;
-  }
-  function rect(g, x, y, w, h, c, o = true) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) set(g, x + i, y + j, c, o); }
-  function line(g, x0, y0, x1, y1, c, o = false) {
-    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-    for (let i = 0; i <= n; i++) set(g, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, c, o);
-  }
-  function outline(g) {
-    const add = [];
-    for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
-      if (g.px[y * SW + x]) continue;
-      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
-        const nx = x + dx, ny = y + dy;
-        return nx >= 0 && ny >= 0 && nx < SW && ny < SH && g.ol[ny * SW + nx];
-      });
-      if (nb) add.push(y * SW + x);
-    }
-    for (const i of add) { g.px[i] = OUT; g.ol[i] = 0; }
-  }
-
-  function pickaxe(g, px, py, ang) {
-    const ca = Math.cos(ang), sa = Math.sin(ang);
-    const ex = px + ca * 7, ey = py + sa * 7;
-    line(g, px, py, ex, ey, WOOD, false);
-    line(g, px + ca, py + sa, px + ca * 4, py + sa * 4, WOODD, false);
-    const nx = -sa, ny = ca;
-    for (let k = -3; k <= 3; k++) {
-      set(g, ex + nx * k, ey + ny * k, Math.abs(k) >= 2 ? STEELD : STEEL, false);
-      set(g, ex + nx * k - ca * 0.8, ey + ny * k - sa * 0.8, Math.abs(k) === 3 ? OUT : STEELD, false);
-    }
-    set(g, ex + nx * 3 - ca * 1.6, ey + ny * 3 - sa * 1.6, STEELD, false);
-    set(g, ex - nx * 3 - ca * 1.6, ey - ny * 3 - sa * 1.6, STEELD, false);
-  }
-
-  function mallet(g, px, py, ang) {
-    const ca = Math.cos(ang), sa = Math.sin(ang);
-    const ex = px + ca * 5, ey = py + sa * 5;
-    line(g, px, py, ex, ey, WOOD, false);
-    const nx = -sa, ny = ca;
-    for (let k = -2; k <= 2; k++) {
-      set(g, ex + nx * k, ey + ny * k, STEELD, false);
-      set(g, ex + nx * k + ca, ey + ny * k + sa, STEEL, false);
-    }
-  }
-
-  function plank(g, x, y, w) {
-    rect(g, x, y, w, 1, WOODL, false);
-    rect(g, x, y + 1, w, 1, WOOD, false);
-    rect(g, x, y + 2, w, 1, WOODD, false);
-  }
-
-  // Paint our super-cute chubby fuzzy mole-burrow character!
-  function paintCritter(team, o) {
-    const P = PAL[team], g = grid(), b = o.bob || 0, sq = o.squash || 0;
-    const top = 8 - b + sq;
-
-    // 1. Cute stubby legs + rounded boots
-    const legMap = {
-      stand: [[8, 22, 8, 20], [14, 22, 14, 20]],
-      a:     [[6, 22, 8, 20], [15, 22, 14, 20]],
-      b:     [[9, 22, 9, 20], [15, 21, 14, 20]],
-      c:     [[7, 22, 8, 20], [13, 22, 13, 20]],
-      d:     [[7, 21, 8, 20], [12, 22, 12, 20]],
-      dangle:[[8, 22, 8, 20], [14, 22, 14, 20]],
-      splay: [[5, 21, 7, 20], [16, 21, 15, 20]],
-      wide:  [[5, 22, 6, 20], [16, 22, 15, 20]],
-      hop:   [[7, 20, 8, 19], [14, 20, 14, 19]]
-    };
-    const legs = legMap[o.legs || 'stand'];
-    for (const [bx, by, lx, ly] of legs) {
-      for (let yy = ly; yy >= top + 10; yy--) { set(g, lx, yy, P.dark); set(g, lx + 1, yy, P.body); }
-      rect(g, bx, by, 3, 2, BOOT);
-      set(g, bx + 1, by, BOOTH);
-    }
-
-    // 2. Cute little fuzzy ears peeking out from under the helmet
-    const earY = top + 2 + (o.earsUp ? -1 : 0);
-    rect(g, 4, earY, 2, 3, P.ear); set(g, 5, earY + 1, P.earIn);
-    rect(g, 17, earY, 2, 3, P.ear); set(g, 17, earY + 1, P.earIn);
-
-    // 3. Plump, squishy bean body with soft belly patch & shading
-    rect(g, 8, top, 8, 1, P.body);
-    rect(g, 6, top + 1, 12, 1, P.body);
-    rect(g, 5, top + 2, 14, 8 - sq, P.body);
-    rect(g, 6, top + 10 - sq, 12, 2, P.body);
-    rect(g, 8, top + 12 - sq, 8, 1, P.dark);
-    // Soft upper highlight & cute pale cream/mint belly
-    rect(g, 7, top + 1, 5, 1, P.light);
-    rect(g, 6, top + 2, 2, 4, P.light);
-    rect(g, 9, top + 8 - sq, 6, 3, P.belly);
-    rect(g, 10, top + 7 - sq, 4, 1, P.belly);
-    // Right/bottom gentle shading
-    rect(g, 17, top + 5, 2, 5 - sq, P.dark);
-    rect(g, 14, top + 11 - sq, 4, 1, P.dark);
-
-    // 4. Expressive Construction / Miner Hard-Hat with glowing headlamp!
-    rect(g, 8, top - 4, 8, 1, P.hat);
-    rect(g, 6, top - 3, 12, 2, P.hat);
-    rect(g, 8, top - 4, 3, 1, P.hatL);
-    rect(g, 7, top - 3, 3, 1, P.hatL);
-    // Hat brim (extends slightly forward on right!)
-    rect(g, 5, top - 1, 15, 1, P.hatD);
-    rect(g, 16, top - 2, 2, 1, P.lamp); // Cute glowing front headlamp!
-    set(g, 17, top - 2, '#ffffff');
-
-    // 5. Team Crest on top of helmet (bouncy clover sprout vs flickering flame!)
-    const fl = o.flick ? 1 : 0;
-    if (team === 0) {
-      // Cute 2-leaf mossy clover sprout bobbing gently
-      set(g, 11, top - 5, P.crestStem);
-      set(g, 11 + fl, top - 6, P.crestStem);
-      rect(g, 8 + fl, top - 7, 3, 2, P.crestA); set(g, 9 + fl, top - 7, P.crestB);
-      rect(g, 12 + fl, top - 7, 3, 2, P.crestA); set(g, 13 + fl, top - 7, P.crestB);
-    } else {
-      // Flickering lively flame-tuft!
-      rect(g, 10, top - 5, 4, 1, P.crestStem);
-      rect(g, 10, top - 6, 4, 1, P.crestA);
-      rect(g, 11 + (fl ? 0 : -1), top - 7, 2, 1, P.crestB);
-      set(g, 11 + (fl ? 1 : -1), top - 8, P.crestStem);
-    }
-
-    // 6. Expressive stubby arms (with cute white gloves on Blocker!)
-    const ay = top + 6 - sq;
-    const armMap = {
-      down:      [[4, ay], [4, ay + 1], [4, ay + 2], [19, ay], [19, ay + 1], [19, ay + 2]],
-      swingF:    [[4, ay + 1], [3, ay + 2], [19, ay], [20, ay + 1]],
-      swingB:    [[4, ay], [3, ay + 1], [19, ay + 1], [20, ay + 2]],
-      up:        [[4, ay - 1], [3, ay - 2], [3, ay - 3], [19, ay - 1], [20, ay - 2], [20, ay - 3]],
-      upWave:    [[4, ay - 1], [2, ay - 2], [2, ay - 4], [19, ay - 1], [21, ay - 2], [21, ay - 4]],
-      headHold:  [[4, ay - 1], [4, ay - 2], [5, ay - 3], [19, ay - 1], [19, ay - 2], [18, ay - 3]],
-      out:       [[4, ay], [3, ay], [2, ay], [19, ay], [20, ay], [21, ay]],
-      front:     [[4, ay + 1], [19, ay], [20, ay], [21, ay]],
-      frontHigh: [[4, ay + 1], [19, ay - 1], [20, ay - 2], [21, ay - 2]],
-      frontLow:  [[4, ay + 1], [19, ay + 1], [20, ay + 2], [21, ay + 2]]
-    };
-    const arms = armMap[o.arms || 'down'];
-    for (const [x, y] of arms) set(g, x, y, P.body);
-    if (o.arms === 'out') {
-      // Big cute white "STOP!" hands!
-      rect(g, 1, ay - 2, 2, 3, GLOVE); set(g, 2, ay, GLOVED);
-      rect(g, 21, ay - 2, 2, 3, GLOVE); set(g, 21, ay, GLOVED);
-    }
-
-    // 7. BIG ADORABLE FACE (facing right): big glossy sparkling eyes + rosy cheeks + snout/mouth!
-    const ey = top + 3, face = o.face || 'normal';
-    const bigEyes = (lookY = 0) => {
-      // Left eye (back): 3x3 glossy rounded; Right eye (front): 3x3 glossy rounded
-      rect(g, 8, ey, 3, 3, EYE); rect(g, 13, ey, 3, 3, EYE);
-      rect(g, 9, ey + 1 + lookY, 2, 2, PUP); rect(g, 14, ey + 1 + lookY, 2, 2, PUP);
-      set(g, 9, ey + lookY, GLINT); set(g, 14, ey + lookY, GLINT); // Sparkling anime catchlights!
-    };
-    // Rosy cheeks!
-    rect(g, 6, ey + 3, 2, 1, P.blush);
-    rect(g, 16, ey + 3, 2, 1, P.blush);
-
-    if (face === 'normal') {
-      bigEyes(0);
-      // Cute happy smile (Embers gets a tiny cheeky smirk!)
-      if (team === 0) { set(g, 11, ey + 4, MOUTH); set(g, 12, ey + 4, MOUTH); set(g, 13, ey + 3, MOUTH); }
-      else { rect(g, 11, ey + 4, 3, 1, MOUTH); set(g, 14, ey + 3, MOUTH); set(g, 13, ey + 4, EYE); }
-    } else if (face === 'blink') {
-      // Adorable happy curved closed eyes!
-      rect(g, 8, ey + 1, 3, 1, PUP); rect(g, 13, ey + 1, 3, 1, PUP);
-      set(g, 11, ey + 4, MOUTH); set(g, 12, ey + 4, MOUTH); set(g, 13, ey + 3, MOUTH);
-    } else if (face === 'focus') {
-      bigEyes(0);
-      // Determined brows + tiny cute tongue sticking out!
-      rect(g, 8, ey - 1, 3, 1, PUP); rect(g, 13, ey - 1, 3, 1, PUP);
-      rect(g, 11, ey + 4, 3, 1, MOUTH); set(g, 13, ey + 5, TONGUE);
-    } else if (face === 'wide') {
-      // Falling "O_O" saucer eyes!
-      rect(g, 7, ey - 1, 4, 4, EYE); rect(g, 13, ey - 1, 4, 4, EYE);
-      rect(g, 9, ey + 1, 2, 2, PUP); rect(g, 14, ey + 1, 2, 2, PUP);
-      set(g, 8, ey, GLINT); set(g, 14, ey, GLINT);
-      rect(g, 11, ey + 4, 2, 2, MOUTH);
-    } else if (face === 'grin') {
-      // Joyful ^ ^ eyes & huge cheerful grin!
-      set(g, 8, ey + 1, PUP); set(g, 9, ey, PUP); set(g, 10, ey + 1, PUP);
-      set(g, 13, ey + 1, PUP); set(g, 14, ey, PUP); set(g, 15, ey + 1, PUP);
-      rect(g, 10, ey + 3, 5, 2, MOUTH); rect(g, 11, ey + 3, 3, 1, EYE); set(g, 12, ey + 4, TONGUE);
-    } else if (face === 'angry') {
-      // Cute puffed-out grumpy blocker brows!
-      bigEyes(0);
-      set(g, 8, ey - 1, PUP); set(g, 9, ey - 1, PUP); set(g, 10, ey, PUP);
-      set(g, 13, ey, PUP); set(g, 14, ey - 1, PUP); set(g, 15, ey - 1, PUP);
-      rect(g, 10, ey + 4, 4, 1, MOUTH);
-    } else if (face === 'panic') {
-      // Uh-oh bomb fuse panic!
-      rect(g, 7, ey - 1, 4, 4, EYE); rect(g, 13, ey - 1, 4, 4, EYE);
-      set(g, 9, ey + 1, PUP); set(g, 14, ey + 1, PUP);
-      rect(g, 10, ey + 4, 4, 2, MOUTH); rect(g, 11, ey + 4, 2, 1, EYE);
-    } else if (face === 'frozen') {
-      bigEyes(0);
-      rect(g, 10, ey + 4, 4, 1, '#e0f2fe'); set(g, 11, ey + 4, MOUTH); set(g, 13, ey + 4, MOUTH);
-    }
-
-    outline(g);
-    return g;
-  }
-
-  function buildPose(team, pose, f) {
-    let g;
-    if (pose === 'walk') {
-      const legsCycle = ['a', 'b', 'c', 'd', 'a', 'c'][f];
-      const bob = (f === 1 || f === 3 || f === 5) ? 1 : 0;
-      const squash = (f === 2 || f === 4) ? 1 : 0;
-      g = paintCritter(team, {
-        bob, squash, legs: legsCycle,
-        arms: f % 2 === 0 ? 'swingF' : 'swingB',
-        face: f === 4 ? 'blink' : 'normal',
-        flick: f % 2
-      });
-    } else if (pose === 'fall') {
-      g = paintCritter(team, { bob: 0, legs: f ? 'splay' : 'dangle', arms: f ? 'upWave' : 'up', face: 'wide', earsUp: true, flick: f });
-    } else if (pose === 'chute') {
-      g = paintCritter(team, { bob: 0, legs: f ? 'b' : 'dangle', arms: 'up', face: 'grin', flick: f });
-    } else if (pose === 'dig') {
-      const ang = [-1.95, -0.95, 0.05, 0.8][f];
-      g = paintCritter(team, { bob: f === 3 ? 0 : 1, legs: 'a', arms: f < 2 ? 'frontHigh' : 'frontLow', face: 'focus', flick: f % 2 });
-      pickaxe(g, 18.5, 13.5 + (f < 2 ? -2 : 1), ang);
-      if (f === 3) {
-        set(g, 22, 19, '#eab308', false); set(g, 23, 17, '#fef08a', false); set(g, 21, 21, '#a16207', false);
-      }
-    } else if (pose === 'build') {
-      g = paintCritter(team, { bob: f % 2, legs: f % 2 ? 'stand' : 'c', arms: f < 2 ? 'front' : (f === 2 ? 'frontHigh' : 'frontLow'), face: 'focus', flick: f % 2 });
-      if (f === 0) plank(g, 16, 12, 7);
-      else if (f === 1) plank(g, 16, 16, 7);
-      else {
-        plank(g, 16, 20, 7);
-        mallet(g, 18, 14, f === 2 ? -1.5 : 0.65);
-        if (f === 3) { set(g, 22, 19, STAR, false); set(g, 20, 18, '#ffffff', false); }
-      }
-    } else if (pose === 'block') {
-      g = paintCritter(team, { bob: 0, legs: 'wide', arms: 'out', face: 'angry', flick: f });
-      if (f) { set(g, 0, 12, STAR, false); set(g, 23, 12, STAR, false); }
-    } else if (pose === 'panic') {
-      g = paintCritter(team, { bob: f, legs: f ? 'b' : 'a', arms: 'headHold', face: 'panic', earsUp: true, flick: f });
-      set(g, 2, 10 - f, SWEAT, false); set(g, 2, 11 - f, SWEAT, false);
-      set(g, 21, 9 + f, SWEAT, false); set(g, 21, 10 + f, SWEAT, false);
-    } else if (pose === 'cheer') {
-      g = paintCritter(team, { bob: f ? 2 : 0, legs: f ? 'hop' : 'stand', arms: f ? 'upWave' : 'up', face: 'grin', earsUp: Boolean(f), flick: f });
-      if (f) { set(g, 3, 4, STAR, false); set(g, 20, 5, STAR, false); }
-    } else {
-      g = paintCritter(team, { bob: 0, legs: 'stand', arms: 'down', face: 'frozen' });
-    }
-    return g;
-  }
-
-  function toCanvas(g, mirror) {
-    const cv = doc.createElement('canvas'); cv.width = SW; cv.height = SH;
-    const c = cv.getContext('2d');
-    for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
-      const col = g.px[y * SW + x]; if (!col) continue;
-      c.fillStyle = col; c.fillRect(mirror ? SW - 1 - x : x, y, 1, 1);
-    }
-    return cv;
-  }
-
-  function makeChute(team) {
-    const W2 = 26, H2 = 16, cv = doc.createElement('canvas'); cv.width = W2; cv.height = H2;
-    const c = cv.getContext('2d'), P = PAL[team];
-    const rows = [[7, 18], [4, 21], [2, 23], [1, 24], [1, 24], [1, 24], [2, 23]];
-    rows.forEach(([a, b2], y) => {
-      for (let x = a; x <= b2; x++) {
-        const stripe = Math.floor((x - 1) / 4) % 3;
-        c.fillStyle = stripe === 0 ? P.canopyA : stripe === 1 ? P.canopyB : P.canopyC;
-        c.fillRect(x, y + 1, 1, 1);
-      }
-    });
-    // Dark outline top & scalloped bottom edge
-    c.fillStyle = OUT; c.fillRect(7, 0, 12, 1);
-    for (let x = 1; x <= 24; x += 4) c.fillRect(x, 7, 1, 1);
-    // Suspension cords down to critter hands
-    c.fillStyle = '#f8fafc';
-    for (let y = 8; y < H2; y++) {
-      const u = (y - 8) / (H2 - 9);
-      c.fillRect(Math.round(3 + u * 5), y, 1, 1);
-      c.fillRect(Math.round(22 - u * 5), y, 1, 1);
-      if (y < H2 - 2) {
-        c.fillRect(Math.round(10 + u * 2), y, 1, 1);
-        c.fillRect(Math.round(15 - u * 2), y, 1, 1);
-      }
-    }
-    return cv;
-  }
-
-  function makeBomb(f) {
-    const cv = doc.createElement('canvas'); cv.width = 13; cv.height = 14;
-    const c = cv.getContext('2d');
-    const body = [[4, 4, 5], [3, 5, 7], [2, 6, 9], [2, 7, 9], [2, 8, 9], [2, 9, 9], [3, 10, 7], [4, 11, 5]];
-    c.fillStyle = '#0f172a'; for (const [x, y, w] of body) c.fillRect(x, y, w, 1);
-    c.fillStyle = '#334155'; c.fillRect(4, 5, 5, 5);
-    c.fillStyle = '#94a3b8'; c.fillRect(4, 6, 2, 2); c.fillRect(5, 5, 1, 1);
-    c.fillStyle = '#cbd5e1'; c.fillRect(5, 3, 3, 1); // cap
-    c.fillStyle = '#d97706'; c.fillRect(6, 2, 1, 1); c.fillRect(7, 1, 1, 1); // fuse
-    // Big sparkling cartoon star spark!
-    c.fillStyle = f ? '#fde047' : '#f97316';
-    c.fillRect(8, 0, 2, 2); c.fillRect(f ? 10 : 7, f ? 1 : 0, 2, 1); c.fillRect(9, 2, 1, 1);
-    c.fillStyle = '#ffffff'; c.fillRect(8, 1, 1, 1);
-    return cv;
-  }
-
-  function makeIce() {
-    const cv = doc.createElement('canvas'); cv.width = 20; cv.height = 22;
-    const c = cv.getContext('2d');
-    c.fillStyle = 'rgba(186,230,253,0.48)'; c.fillRect(1, 1, 18, 20);
-    c.fillStyle = '#e0f2fe'; c.fillRect(1, 0, 18, 1); c.fillRect(0, 1, 1, 20); c.fillRect(19, 1, 1, 20); c.fillRect(1, 21, 18, 1);
-    c.fillStyle = '#ffffff'; c.fillRect(3, 2, 2, 5); c.fillRect(5, 2, 3, 2); c.fillRect(15, 15, 2, 3);
-    c.fillStyle = 'rgba(56,189,248,0.55)'; c.fillRect(12, 4, 2, 2); c.fillRect(3, 16, 2, 2);
-    return cv;
-  }
-
-  const cache = {};
-  for (let team = 0; team < 2; team++) for (const pose in FRAMES) for (let f = 0; f < FRAMES[pose]; f++) {
-    const g = buildPose(team, pose, f);
-    cache[team + pose + f + 'R'] = toCanvas(g, false);
-    cache[team + pose + f + 'L'] = toCanvas(g, true);
-  }
-  const chutes = [makeChute(0), makeChute(1)], bombs = [makeBomb(0), makeBomb(1)], ice = makeIce();
-
-  function frameOf(pose, t, id) {
-    const n = FRAMES[pose] || 1;
-    const speed = pose === 'dig' ? 7.5 : pose === 'build' ? 5.5 : pose === 'walk' ? 7.2 : pose === 'panic' ? 9 : pose === 'cheer' ? 5 : 3;
-    return Math.floor(t * speed + (id || 0) * 0.43) % n;
-  }
 
   function poseFor(state, hasChute, bombTimer, frozenTimer) {
     if (typeof state === 'number') state = ['walk', 'fall', 'dig', 'build', 'block'][state] || 'walk';
@@ -372,149 +42,836 @@ function createCritterSprites(doc) {
     return FRAMES[state] ? state : 'walk';
   }
 
-  // Draw a crisp 24x24 pixel-art burrow critter. Default scale = 0.85 (~20px tall on 360x640 portrait!).
-  function drawCritter(ctx, team, x, y, dir, state, t, opts = {}) {
-    const pose = poseFor(state, opts.hasChute, opts.bombTimer || 0, opts.frozenTimer || 0);
-    const f = frameOf(pose, t, opts.id);
-    const s = opts.scale || 0.72;
-    const prevSmooth = ctx.imageSmoothingEnabled;
-    ctx.imageSmoothingEnabled = false;
-    const sway = pose === 'chute' ? Math.round(Math.sin(t * 3 + (opts.id || 0)) * 1.5) : 0;
-    const shiver = pose === 'panic' ? (f ? 1 : -1) * 0.6 : 0;
-    const bx = Math.round(x - 12 * s) + sway + shiver, by = Math.round(y - 23 * s);
-    if (pose === 'chute') ctx.drawImage(chutes[team], Math.round(bx - 1 * s), Math.round(by - 12 * s), Math.round(26 * s), Math.round(16 * s));
-    ctx.drawImage(cache[team + pose + f + (dir < 0 ? 'L' : 'R')], bx, by, Math.round(24 * s), Math.round(24 * s));
-    if (pose === 'frozen') ctx.drawImage(ice, Math.round(bx + 2 * s), Math.round(by + 1 * s), Math.round(20 * s), Math.round(22 * s));
-    if ((opts.bombTimer || 0) > 0) {
-      const bf = Math.floor(t * 12) % 2;
-      ctx.drawImage(bombs[bf], Math.round(bx + 5.5 * s), Math.round(by - 11 * s), Math.round(13 * s), Math.round(14 * s));
-      const secs = Math.max(1, Math.ceil(opts.bombTimer / (opts.tickHz || 30)));
-      ctx.font = `bold ${Math.round(8.5 * s)}px monospace`; ctx.textAlign = 'center';
-      ctx.lineWidth = 2.4; ctx.strokeStyle = OUT; ctx.strokeText(String(secs), bx + 12 * s, by - 12 * s);
-      ctx.fillStyle = secs <= 1 ? '#ef4444' : '#fde047'; ctx.fillText(String(secs), bx + 12 * s, by - 12 * s);
+  function frameOf(pose, t, id) {
+    const n = FRAMES[pose] || 1;
+    const sp = pose === 'dig' ? 7 : pose === 'build' ? 5 : pose === 'walk' ? 7 : pose === 'panic' ? 9 : 4;
+    return Math.floor(t * sp + (id || 0) * 0.43) % n;
+  }
+
+  // Helper: smooth capsule / rounded pill
+  function pill(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  // Draw a gleaming 21st-century curved steel pickaxe with swoosh arc & impact sparks!
+  function drawPickaxe(ctx, swingPhase, t) {
+    // Dramatic overhead wind-up (-1.85 rad) -> blazing fast power smash (+0.95 rad)!
+    const eased = swingPhase < 0.38
+      ? -1.85 + (swingPhase / 0.38) * 0.25
+      : -1.60 + Math.pow((swingPhase - 0.38) / 0.62, 1.65) * 2.55;
+
+    ctx.save();
+    ctx.translate(5.0, -7.2);
+
+    // Big vibrant golden-white crescent motion-blur swoosh across the swing!
+    if (swingPhase > 0.42 && swingPhase < 0.98) {
+      const alpha = Math.sin(((swingPhase - 0.42) / 0.56) * Math.PI) * 0.85;
+      ctx.save();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 5.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14.5, eased - 1.25, eased + 0.08);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.9).toFixed(2)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15.2, eased - 0.85, eased + 0.1);
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.imageSmoothingEnabled = prevSmooth;
+
+    ctx.rotate(eased);
+
+    // Bold wooden handle with warm highlight & ink outline
+    ctx.fillStyle = '#a16207';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    pill(ctx, -1.5, -1.35, 15.5, 2.7, 1.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0.5, -0.8, 11.2, 0.9);
+
+    // Gleaming oversized curved steel pickaxe blade!
+    const hg = ctx.createLinearGradient(10, -9, 16, 9);
+    hg.addColorStop(0, '#ffffff');
+    hg.addColorStop(0.45, '#cbd5e1');
+    hg.addColorStop(1, '#475569');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.moveTo(12.8, -1.8);
+    ctx.quadraticCurveTo(16.0, -6.2, 10.6, -9.6);
+    ctx.quadraticCurveTo(12.2, -4.2, 10.4, -1.6);
+    ctx.lineTo(10.4, 1.6);
+    ctx.quadraticCurveTo(12.2, 4.2, 10.6, 9.6);
+    ctx.quadraticCurveTo(16.0, 6.2, 12.8, 1.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Metallic collar & shiny tip glint
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(10.2, -2.1, 3.0, 4.2);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(12.9, -5.6, 1.2, 0, 6.28); ctx.fill();
+    ctx.restore();
+
+    // Crisp impact sparks & flying dirt clods right on strike!
+    if (swingPhase > 0.78) {
+      const sp = (swingPhase - 0.78) / 0.22;
+      ctx.save();
+      for (let k = 0; k < 4; k++) {
+        const ang = -0.9 + k * 0.55 + Math.sin(t * 9 + k) * 0.15;
+        const dist = 3 + sp * 7;
+        const sx = 12.5 + Math.cos(ang) * dist;
+        const sy = -2.2 + Math.sin(ang) * dist;
+        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#d97706';
+        ctx.globalAlpha = 1 - sp;
+        ctx.beginPath(); ctx.arc(sx, sy, 1.6 - sp * 0.8, 0, 6.28); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Draw a wooden stair plank & animated carpenter mallet with star spark!
+  function drawBuilderTools(ctx, cycle) {
+    // cycle 0..1: lift plank -> hammer slam -> nail sparkle!
+    const plankY = cycle < 0.35 ? -6.5 + (cycle / 0.35) * 4.5 : -2.0;
+    ctx.save();
+    // Wooden plank
+    const pg = ctx.createLinearGradient(5, plankY, 5, plankY + 3.2);
+    pg.addColorStop(0, '#f59e0b');
+    pg.addColorStop(1, '#92400e');
+    ctx.fillStyle = pg;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    pill(ctx, 5.2, plankY, 10.5, 3.2, 1.0);
+    ctx.fill(); ctx.stroke();
+
+    // Swinging carpenter mallet
+    const hitAng = cycle < 0.5 ? -1.4 : -1.4 + Math.sin(((cycle - 0.5) / 0.5) * Math.PI) * 2.15;
+    ctx.translate(4.5, -7.2);
+    ctx.rotate(hitAng);
+    ctx.fillStyle = '#b45309';
+    pill(ctx, -1, -1, 8.5, 2, 0.8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    pill(ctx, 5.5, -3.2, 3.8, 6.4, 1.2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Golden nail sparkle at peak hit!
+    if (cycle > 0.68 && cycle < 0.92) {
+      const a = 1 - Math.abs(cycle - 0.8) / 0.12;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#fef08a';
+      ctx.translate(11.5, -2.5);
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? 4.2 : 1.4, an = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(an) * r, Math.sin(an) * r);
+        else ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Draw a lush billowing scalloped parachute canopy with wind tilt!
+  function drawParachute(ctx, P, t, sway) {
+    ctx.save();
+    ctx.translate(0, -21.5);
+    ctx.rotate(sway * 0.06);
+
+    // Suspension harness cords down to critter hands
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-13.5, -2); ctx.lineTo(-5.5, 10);
+    ctx.moveTo(-4.8, -2);  ctx.lineTo(-3.2, 10);
+    ctx.moveTo(4.8, -2);   ctx.lineTo(3.2, 10);
+    ctx.moveTo(13.5, -2);  ctx.lineTo(5.5, 10);
+    ctx.stroke();
+
+    // Smooth billowing rounded dome path with gentle scalloped bottom edge!
+    const domePath = () => {
+      ctx.beginPath();
+      ctx.arc(0, -2, 15.2, Math.PI, 0);
+      ctx.quadraticCurveTo(10.2, -5.2, 5.2, -2);
+      ctx.quadraticCurveTo(0, -5.2, -5.2, -2);
+      ctx.quadraticCurveTo(-10.2, -5.2, -15.2, -2);
+      ctx.closePath();
+    };
+
+    // Clip colorful fabric panels cleanly inside the rounded dome!
+    ctx.save();
+    domePath();
+    ctx.clip();
+    ctx.fillStyle = P.canopy[0];
+    ctx.fillRect(-16, -18, 32, 18);
+    // Curved center & mid stripes
+    ctx.fillStyle = P.canopy[1];
+    ctx.beginPath(); ctx.ellipse(-5.2, -4, 4.6, 16, 0.14, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5.2, -4, 4.6, 16, -0.14, 0, 6.28); ctx.fill();
+    ctx.fillStyle = P.canopy[2];
+    ctx.beginPath(); ctx.ellipse(0, -4, 4.4, 16, 0, 0, 6.28); ctx.fill();
+    // Soft underside canopy shade + top sunlit sheen
+    const sg = ctx.createLinearGradient(0, -18, 0, -2);
+    sg.addColorStop(0, 'rgba(255,255,255,0.34)');
+    sg.addColorStop(0.55, 'rgba(255,255,255,0)');
+    sg.addColorStop(1, 'rgba(11,16,32,0.28)');
+    ctx.fillStyle = sg; ctx.fillRect(-16, -18, 32, 18);
+    ctx.restore();
+
+    // Crisp outer dome ink outline + curved rib seams
+    domePath();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.45; ctx.stroke();
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, -17.2); ctx.quadraticCurveTo(-6.2, -10, -5.2, -2);
+    ctx.moveTo(0, -17.2); ctx.quadraticCurveTo(6.2, -10, 5.2, -2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Draw a glossy cartoon bomb with sparking fuse & pulsing countdown badge!
+  function drawOverheadBomb(ctx, t, bombTimer, tickHz) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 22);
+    const secs = Math.max(1, Math.ceil(bombTimer / (tickHz || 30)));
+    ctx.save();
+    ctx.translate(0, -26.5);
+
+    // Pulsing danger glow aura
+    const ag = ctx.createRadialGradient(0, 0, 2, 0, 0, 13 + pulse * 3);
+    ag.addColorStop(0, secs <= 1 ? 'rgba(239,68,68,0.68)' : 'rgba(251,146,60,0.45)');
+    ag.addColorStop(1, 'rgba(239,68,68,0)');
+    ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 6.28); ctx.fill();
+
+    // Sizzling curved braided rope fuse
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.0; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -6.5);
+    ctx.quadraticCurveTo(3.5, -11.5, 7.2 + Math.sin(t * 18) * 1.2, -9.5 + Math.cos(t * 15) * 1.0);
+    ctx.stroke();
+
+    // Animated sizzling star-spark at fuse tip!
+    const fx = 7.2 + Math.sin(t * 18) * 1.2, fy = -9.5 + Math.cos(t * 15) * 1.0;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(t * 14);
+    ctx.fillStyle = pulse > 0.5 ? '#fef08a' : '#fb923c';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? (3.8 + pulse * 1.4) : 1.3, an = (i * Math.PI) / 4;
+      if (i === 0) ctx.moveTo(Math.cos(an) * r, Math.sin(an) * r);
+      else ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 1.3, 0, 6.28); ctx.fill();
+    ctx.restore();
+
+    // Brass fuse collar
+    ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+    pill(ctx, -2.6, -7.2, 5.2, 2.6, 0.8); ctx.fill(); ctx.stroke();
+
+    // Glossy metallic iron bomb sphere (flashes red-hot on last second!)
+    const bg = ctx.createRadialGradient(-2.4, -2.4, 1, 0, 0, 6.8);
+    if (secs <= 1 && pulse > 0.55) {
+      bg.addColorStop(0, '#fca5a5'); bg.addColorStop(0.45, '#dc2626'); bg.addColorStop(1, '#450a0a');
+    } else {
+      bg.addColorStop(0, '#64748b'); bg.addColorStop(0.45, '#1e293b'); bg.addColorStop(1, '#020617');
+    }
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(0, 0, 6.4, 0, 6.28); ctx.fill(); ctx.stroke();
+    // Crisp curved specular shine
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(-2.3, -2.2, 2.0, 1.1, -0.65, 0, 6.28); ctx.fill();
+
+    // Bold countdown number right on the bomb face!
+    ctx.font = '900 8.5px ui-monospace, monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2.4; ctx.strokeStyle = INK;
+    ctx.strokeText(String(secs), 0, 0.8);
+    ctx.fillStyle = secs <= 1 ? '#fef08a' : '#fde047';
+    ctx.fillText(String(secs), 0, 0.8);
+    ctx.restore();
+  }
+
+  // Main 21st-century HD Character Renderer!
+  // Feet sit cleanly at (x, y); logical character height ~19px * scale.
+  function drawCritter(ctx, team, x, y, dir, state, t, opts = {}) {
+    const P = PAL[team] || PAL[0];
+    const pose = poseFor(state, opts.hasChute, opts.bombTimer || 0, opts.frozenTimer || 0);
+    const id = opts.id || 0;
+    const s = opts.scale || 0.86;
+    const phase = t * 7.8 + id * 1.37;
+    const facing = dir < 0 ? -1 : 1;
+
+    // Natural smooth squash-and-stretch + bouncy waddle!
+    let bob = 0, sx = 1, sy = 1, tilt = 0, sway = 0, shiver = 0;
+    if (pose === 'walk') {
+      const hop = Math.abs(Math.sin(phase));
+      bob = hop * 2.1;
+      sx = 1 + (0.5 - hop) * 0.1;
+      sy = 1 - (0.5 - hop) * 0.1;
+      tilt = Math.sin(phase) * 0.06;
+    } else if (pose === 'cheer') {
+      const hop = Math.abs(Math.sin(t * 7 + id));
+      bob = hop * 4.2;
+      sx = 1 - hop * 0.08;
+      sy = 1 + hop * 0.1;
+    } else if (pose === 'panic') {
+      shiver = Math.sin(t * 48 + id) * 1.1;
+      bob = Math.abs(Math.sin(t * 14 + id)) * 1.5;
+    } else if (pose === 'chute') {
+      sway = Math.sin(t * 3.2 + id) * 2.6;
+      tilt = sway * 0.035;
+    } else if (pose === 'dig') {
+      const dc = (t * 2.5 + id * 0.3) % 1;
+      tilt = dc > 0.55 ? 0.16 : -0.1; // leans back on windup, lunges into strike!
+      sx = dc > 0.78 ? 1.08 : 1;
+      sy = dc > 0.78 ? 0.93 : 1;
+    } else if (pose === 'block') {
+      sx = 1.08; sy = 0.95;
+    }
+
+    ctx.save();
+    ctx.translate(x + sway + shiver, y);
+    ctx.scale(s, s);
+
+    // Parachute canopy behind/above character (not flipped horizontally so stripes stay consistent)
+    if (pose === 'chute') drawParachute(ctx, P, t, sway);
+
+    // Blocker shimmering energy barrier rings
+    if (pose === 'block') {
+      const bp = 0.5 + 0.5 * Math.sin(t * 8 + id);
+      ctx.save();
+      ctx.strokeStyle = team === 0 ? `rgba(94,234,212,${0.4 + bp * 0.45})` : `rgba(253,186,116,${0.4 + bp * 0.45})`;
+      ctx.lineWidth = 2.0; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-12.5, -16); ctx.lineTo(-12.5, -1); ctx.moveTo(12.5, -16); ctx.lineTo(12.5, -1); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Apply facing mirror + bounce + squash-and-stretch!
+    ctx.save();
+    ctx.translate(0, -bob);
+    ctx.rotate(tilt * facing);
+    ctx.scale(facing * sx, sy);
+
+    // 1. CUTE STUBBY ANIMATED BOOTS
+    const stride = pose === 'walk' ? Math.sin(phase) : pose === 'panic' ? Math.sin(t * 16 + id) : 0;
+    const drawBoot = (bx, by, rot) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(rot);
+      const bg = ctx.createLinearGradient(0, -3, 0, 2);
+      bg.addColorStop(0, P.bootHi); bg.addColorStop(0.5, P.bootMid); bg.addColorStop(1, P.bootDark);
+      ctx.fillStyle = bg; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+      pill(ctx, -3.0, -2.5, 6.2, 3.8, 1.8);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    };
+    if (pose === 'block') {
+      drawBoot(-5.2, -1.2, -0.08); drawBoot(4.8, -1.2, 0.08);
+    } else if (pose === 'fall' || pose === 'chute') {
+      const kick = Math.sin(t * 12 + id) * 0.35;
+      drawBoot(-3.4, -1.6, 0.3 + kick); drawBoot(3.2, -1.6, -0.25 - kick);
+    } else {
+      drawBoot(-3.2 - stride * 2.4, -1.2 - Math.max(0, -stride) * 1.4, -stride * 0.28);
+      drawBoot(3.0 + stride * 2.4, -1.2 - Math.max(0, stride) * 1.4, stride * 0.28);
+    }
+
+    // 2. BACK ARM (behind body)
+    ctx.fillStyle = P.bodyDark; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    const backArmY = pose === 'fall' || pose === 'chute' || pose === 'cheer' ? -13.5 : pose === 'panic' ? -12.8 : -7.6;
+    const backArmRot = pose === 'fall' ? -0.9 + Math.sin(t * 18 + id) * 0.45
+      : pose === 'chute' ? -1.1
+      : pose === 'cheer' ? -1.2 + Math.sin(t * 10 + id) * 0.25
+      : pose === 'block' ? 0.0
+      : -0.35 - stride * 0.45;
+    ctx.save();
+    ctx.translate(pose === 'block' ? -7.2 : -6.2, backArmY);
+    ctx.rotate(backArmRot);
+    pill(ctx, -3.5, -1.6, 4.8, 3.2, 1.5); ctx.fill(); ctx.stroke();
+    if (pose === 'block') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(-4.2, 0, 2.5, 0, 6.28); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. CUTE FUZZY EARS (peeking gently out from under the helmet!)
+    const earLift = (pose === 'fall' || pose === 'panic' || pose === 'cheer') ? -1.2 : 0;
+    const drawEar = (ex, ey, rot) => {
+      ctx.save(); ctx.translate(ex, ey + earLift); ctx.rotate(rot);
+      ctx.fillStyle = P.earOuter; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      if (team === 0) ctx.ellipse(0, 0, 2.7, 2.9, 0, 0, 6.28); // Mosskin cute round bear/mole ear
+      else { ctx.moveTo(-2.4, 2.2); ctx.quadraticCurveTo(0, -4.0, 2.6, 1.8); ctx.closePath(); } // Ember perky imp ear
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = P.earInner;
+      ctx.beginPath(); ctx.arc(0, 0.4, 1.25, 0, 6.28); ctx.fill();
+      ctx.restore();
+    };
+    drawEar(-7.0, -11.8, -0.35);
+    drawEar(6.6, -11.8, 0.35);
+
+    // 4. PLUMP SQUISHY CHIBI BODY (smooth 3D radial shading + cream belly patch + rim-light!)
+    const bg = ctx.createRadialGradient(-2.8, -12.2, 1.2, 0, -8.5, 10.5);
+    bg.addColorStop(0, P.bodyLight);
+    bg.addColorStop(0.58, P.bodyMid);
+    bg.addColorStop(1, P.bodyDark);
+    ctx.fillStyle = bg; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -9.6, 8.2, 7.6, 0, 0, 6.28);
+    ctx.fill(); ctx.stroke();
+
+    // Soft pale belly patch
+    ctx.fillStyle = P.belly;
+    ctx.beginPath();
+    ctx.ellipse(1.2, -5.4, 4.8, 3.0, 0, 0, 6.28);
+    ctx.fill();
+
+    // 5. SUPER EXPRESSIVE 21st-CENTURY FACE (glossy sparkling eyes, smooth blinks, rosy cheeks!)
+    const blinkWindow = (t * 0.65 + id * 0.37) % 1;
+    const isBlinking = pose === 'walk' && blinkWindow > 0.94;
+    const eyeY = -9.6;
+
+    // Rosy glowing cheeks
+    ctx.fillStyle = P.blush;
+    ctx.beginPath(); ctx.ellipse(-2.8, eyeY + 2.7, 1.9, 1.05, 0, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5.8, eyeY + 2.7, 1.8, 1.05, 0, 0, 6.28); ctx.fill();
+
+    const drawGlossyEye = (ex, ey, r, lookX = 0.55, lookY = 0.2) => {
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.05;
+      ctx.beginPath(); ctx.ellipse(ex, ey, r, r * 1.12, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = P.iris;
+      ctx.beginPath(); ctx.arc(ex + lookX, ey + lookY, r * 0.58, 0, 6.28); ctx.fill();
+      // Dual anime sparkle catchlights!
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(ex + lookX - r * 0.28, ey + lookY - r * 0.32, r * 0.32, 0, 6.28); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex + lookX + r * 0.26, ey + lookY + r * 0.26, r * 0.14, 0, 6.28); ctx.fill();
+    };
+
+    if (pose === 'chute' || pose === 'cheer') {
+      // Ecstatic ^ ^ happy curved eyes & beaming grin!
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-0.8, eyeY + 0.8, 2.0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(4.2, eyeY + 0.8, 2.0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.fillStyle = '#991b1b'; ctx.strokeStyle = INK; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.arc(2.0, eyeY + 2.4, 2.4, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath(); ctx.arc(2.0, eyeY + 4.1, 1.2, Math.PI, 0); ctx.fill();
+    } else if (isBlinking) {
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-0.8, eyeY + 0.3, 1.8, 0.2, Math.PI - 0.2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(4.2, eyeY + 0.3, 1.8, 0.2, Math.PI - 0.2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(2.0, eyeY + 2.6, 1.6, 0.15, Math.PI - 0.15); ctx.stroke();
+    } else if (pose === 'fall' || pose === 'panic') {
+      // Comedic huge saucer eyes (O_O) & open "AAAAH!" mouth!
+      drawGlossyEye(-0.8, eyeY - 0.3, 2.75, 0.25, 0);
+      drawGlossyEye(4.2, eyeY - 0.3, 2.75, 0.25, 0);
+      ctx.fillStyle = '#7f1d1d'; ctx.strokeStyle = INK; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.ellipse(2.0, eyeY + 3.4, 2.1, 1.7, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath(); ctx.arc(2.0, eyeY + 4.2, 1.0, Math.PI, 0); ctx.fill();
+    } else {
+      // Standard / Focus / Blocker / Frozen glossy eyes
+      drawGlossyEye(-0.8, eyeY, 2.25, 0.55, 0.15);
+      drawGlossyEye(4.2, eyeY, 2.25, 0.55, 0.15);
+
+      if (pose === 'block' || pose === 'dig' || pose === 'build' || team === 1) {
+        // Expressive eyebrows!
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+        const angB = pose === 'block' ? 1.5 : pose === 'dig' || pose === 'build' ? 1.0 : 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-3.0, eyeY - 2.9); ctx.lineTo(1.2, eyeY - 2.9 + angB);
+        ctx.moveTo(6.4, eyeY - 2.9);  ctx.lineTo(2.4, eyeY - 2.9 + angB);
+        ctx.stroke();
+      }
+
+      if (pose === 'dig' || pose === 'build') {
+        // Determined concentration mouth with cute pink tongue sticking out!
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0.2, eyeY + 3.1); ctx.lineTo(3.8, eyeY + 2.9); ctx.stroke();
+        ctx.fillStyle = '#fb7185'; ctx.strokeStyle = INK; ctx.lineWidth = 0.85;
+        ctx.beginPath(); ctx.arc(3.0, eyeY + 3.7, 1.15, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (pose === 'block') {
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0.0, eyeY + 3.5); ctx.quadraticCurveTo(2.0, eyeY + 2.4, 4.0, eyeY + 3.5); ctx.stroke();
+      } else if (pose === 'frozen') {
+        ctx.fillStyle = '#e0f2fe'; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
+        pill(ctx, 0.0, eyeY + 2.4, 4.2, 1.8, 0.6); ctx.fill(); ctx.stroke();
+      } else if (team === 0) {
+        // Cute cheerful Mosskin smile!
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.35; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(2.0, eyeY + 2.3, 1.9, 0.15, Math.PI - 0.15); ctx.stroke();
+      } else {
+        // Cheeky Ember smirk with cute tiny fang!
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.35; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0.2, eyeY + 3.1); ctx.quadraticCurveTo(2.4, eyeY + 4.1, 4.5, eyeY + 2.2); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.moveTo(3.2, eyeY + 3.0); ctx.lineTo(3.8, eyeY + 4.3); ctx.lineTo(4.3, eyeY + 2.6); ctx.closePath(); ctx.fill();
+      }
+    }
+
+    // 6. SLEEK ILLUSTRATED HARD-HAT / MINER HELMET + GLOWING HEADLAMP + TEAM CREST!
+    const hatLift = pose === 'fall' ? -2.0 : 0;
+    ctx.save();
+    ctx.translate(0, -14.8 + hatLift);
+    // Dome with smooth 3D gradient
+    const hg = ctx.createLinearGradient(-5, -6, 5, 1);
+    hg.addColorStop(0, P.hatTop); hg.addColorStop(0.55, P.hatMid); hg.addColorStop(1, P.hatDark);
+    ctx.fillStyle = hg; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0.4, 7.2, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Glossy helmet highlight reflection
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.beginPath(); ctx.ellipse(-2.5, -3.2, 2.6, 1.1, -0.45, 0, 6.28); ctx.fill();
+
+    // Sleek forward brim
+    ctx.fillStyle = P.hatRim;
+    pill(ctx, -8.2, -0.6, 17.6, 2.6, 1.2);
+    ctx.fill(); ctx.stroke();
+
+    // Brass-rimmed glowing front miner headlamp tucked cleanly on the helmet forehead!
+    ctx.fillStyle = P.lampGlow;
+    ctx.beginPath(); ctx.arc(5.2, -2.8, 4.2, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = INK; ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.ellipse(3.8, -2.8, 2.1, 2.3, 0.15, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = P.lampCore;
+    ctx.beginPath(); ctx.ellipse(4.1, -2.8, 1.35, 1.55, 0.15, 0, 6.28); ctx.fill();
+
+    // Signature Team Crest on top of helmet!
+    if (team === 0) {
+      // Bouncy 2-leaf clover sprout!
+      const sw = Math.sin(t * 6 + id) * 0.24;
+      ctx.save(); ctx.translate(0, -6.4); ctx.rotate(sw);
+      ctx.strokeStyle = P.crestStem; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0.5); ctx.quadraticCurveTo(0.8, -2.2, 0, -4.2); ctx.stroke();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+      ctx.fillStyle = P.crestA;
+      ctx.beginPath(); ctx.ellipse(-2.8, -4.5, 3.0, 1.8, -0.4, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = P.crestB;
+      ctx.beginPath(); ctx.ellipse(2.8, -4.5, 3.0, 1.8, 0.4, 0, 6.28); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else {
+      // Layered dancing animated flame plume!
+      const fl = Math.sin(t * 14 + id) * 1.4;
+      ctx.save(); ctx.translate(0, -6.2);
+      ctx.fillStyle = P.crestStem; ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-3.6, 0);
+      ctx.quadraticCurveTo(-4.4, -4.5, fl * 0.8, -8.2);
+      ctx.quadraticCurveTo(4.4, -4.5, 3.6, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = P.crestA;
+      ctx.beginPath();
+      ctx.moveTo(-2.3, -0.2); ctx.quadraticCurveTo(-2.4, -3.5, fl * 0.6, -6.0); ctx.quadraticCurveTo(2.4, -3.5, 2.3, -0.2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = P.crestB;
+      ctx.beginPath(); ctx.ellipse(fl * 0.25, -2.0, 1.2, 2.1, 0, 0, 6.28); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 7. FRONT ARM + ACTION TOOLS (Swinging Pickaxe / Carpenter Mallet / Stop Glove!)
+    if (pose === 'dig') {
+      const dc = (t * 2.5 + id * 0.3) % 1;
+      drawPickaxe(ctx, dc, t);
+    } else if (pose === 'build') {
+      const bc = (t * 2.0 + id * 0.3) % 1;
+      drawBuilderTools(ctx, bc);
+    }
+
+    ctx.fillStyle = P.bodyMid; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    ctx.save();
+    if (pose === 'block') {
+      ctx.translate(7.2, -7.6);
+      pill(ctx, -1.2, -1.6, 4.8, 3.2, 1.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(4.2, 0, 2.6, 0, 6.28); ctx.fill(); ctx.stroke();
+    } else if (pose === 'panic') {
+      ctx.translate(5.2, -12.6);
+      ctx.rotate(-1.05 + Math.sin(t * 24 + id) * 0.2);
+      pill(ctx, -1.2, -1.5, 4.6, 3.0, 1.4); ctx.fill(); ctx.stroke();
+    } else if (pose === 'fall' || pose === 'chute' || pose === 'cheer') {
+      ctx.translate(6.0, -12.2);
+      ctx.rotate(-0.85 + Math.sin(t * 15 + id) * 0.35);
+      pill(ctx, -1.2, -1.5, 4.6, 3.0, 1.4); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.translate(6.6, -6.2);
+      ctx.rotate(0.45 + stride * 0.45);
+      pill(ctx, -1.0, -1.35, 4.2, 2.7, 1.3); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Flying anime sweat drops during Bomb Panic!
+    if (pose === 'panic') {
+      const dp = (t * 4.5 + id) % 1;
+      ctx.fillStyle = '#7dd3fc'; ctx.strokeStyle = INK; ctx.lineWidth = 0.8;
+      for (const side of [-1, 1]) {
+        const dx = side * (8.5 + dp * 4.5), dy = -13.5 - dp * 3.5 + dp * dp * 5;
+        ctx.globalAlpha = 1 - dp;
+        ctx.beginPath(); ctx.arc(dx, dy, 1.5, 0, 6.28); ctx.fill(); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore(); // end facing/bounce transform
+
+    // 8. GLEAMING FACETED ICE CUBE (when frozen!)
+    if (pose === 'frozen') {
+      ctx.save();
+      const ig = ctx.createLinearGradient(-10, -21, 10, 0);
+      ig.addColorStop(0, 'rgba(224, 242, 254, 0.72)');
+      ig.addColorStop(0.5, 'rgba(125, 211, 252, 0.42)');
+      ig.addColorStop(1, 'rgba(56, 189, 248, 0.65)');
+      ctx.fillStyle = ig; ctx.strokeStyle = '#f0f9ff'; ctx.lineWidth = 1.6;
+      pill(ctx, -10.5, -21.5, 21, 22, 3.5); ctx.fill(); ctx.stroke();
+      // Diagonal ice shine slashes
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-7, -18); ctx.lineTo(-2, -13); ctx.moveTo(-7.5, -14); ctx.lineTo(-5, -11.5); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 9. SIZZLING OVERHEAD BOMB & COUNTDOWN!
+    if ((opts.bombTimer || 0) > 0) {
+      drawOverheadBomb(ctx, t, opts.bombTimer, opts.tickHz);
+    }
+
+    ctx.restore();
     return pose;
   }
 
-  // Cozy Timber-Framed Spawn Burrow with hanging lantern & waving team pennant!
+  // Illustrated Cozy Timber-Framed Spawn Burrow with Swinging Warm Lantern & Rippling Pennant!
   function drawSpawnBurrow(ctx, x, y, team, dir, t, wind = 0, label = '') {
-    const P = PAL[team];
+    const P = PAL[team] || PAL[0];
     ctx.save();
-    // Wooden burrow frame & grassy/fiery roof cap
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x - 12, y - 16, 24, 21);
-    ctx.fillStyle = '#5c361c';
-    ctx.fillRect(x - 14, y - 18, 28, 4);
-    ctx.fillRect(x - 14, y - 16, 3, 21);
-    ctx.fillRect(x + 11, y - 16, 3, 21);
-    // Roof turf / ember cap
-    ctx.fillStyle = P.roof;
-    ctx.beginPath(); ctx.ellipse(x, y - 18, 15, 5, 0, Math.PI, 0); ctx.fill();
-    // Little fluttering pennant flag on the roof
-    const wave = Math.sin(t * 5 + team) * 2 + wind * 4;
-    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(x + (dir > 0 ? -9 : 9), y - 21); ctx.lineTo(x + (dir > 0 ? -9 : 9), y - 31); ctx.stroke();
-    ctx.fillStyle = P.flag;
+    // Dark tunnel interior
+    ctx.fillStyle = '#090e1a';
+    pill(ctx, x - 12, y - 16, 24, 22, 4); ctx.fill();
+
+    // Rich timber frame beams
+    const wg = ctx.createLinearGradient(x - 14, y - 18, x + 14, y + 6);
+    wg.addColorStop(0, '#a16207'); wg.addColorStop(0.5, '#78350f'); wg.addColorStop(1, '#451a03');
+    ctx.fillStyle = wg; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    pill(ctx, x - 15, y - 19, 30, 5, 2); ctx.fill(); ctx.stroke();
+    ctx.fillRect(x - 14.5, y - 15, 3.8, 21); ctx.strokeRect(x - 14.5, y - 15, 3.8, 21);
+    ctx.fillRect(x + 10.7, y - 15, 3.8, 21); ctx.strokeRect(x + 10.7, y - 15, 3.8, 21);
+
+    // Lush curved roof turf / ember cap
+    const rg = ctx.createLinearGradient(x, y - 24, x, y - 17);
+    rg.addColorStop(0, P.roofA); rg.addColorStop(1, P.roofB);
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.ellipse(x, y - 18, 16, 5.5, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Rippling cloth pennant flag
+    const fx = x + (dir > 0 ? -10 : 10);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(fx, y - 21); ctx.lineTo(fx, y - 33); ctx.stroke();
+    const w1 = Math.sin(t * 6 + team) * 1.5, w2 = Math.cos(t * 7 + team) * 1.8 + wind * 4;
+    ctx.fillStyle = P.flag; ctx.strokeStyle = INK; ctx.lineWidth = 1.0;
     ctx.beginPath();
-    const fx = x + (dir > 0 ? -9 : 9);
-    ctx.moveTo(fx, y - 31); ctx.lineTo(fx + dir * 10 + wave * 0.4, y - 28 + Math.sin(t * 6) * 1); ctx.lineTo(fx, y - 25); ctx.closePath(); ctx.fill();
-    // Warm swinging lantern inside doorway
-    const lx = x + Math.sin(t * 3 + wind) * 1.4, ly = y - 12;
-    ctx.fillStyle = 'rgba(254,240,138,0.35)'; ctx.beginPath(); ctx.arc(lx, ly, 5, 0, 6.28); ctx.fill();
-    ctx.fillStyle = '#fef08a'; ctx.fillRect(lx - 1.5, ly - 1.5, 3, 3);
-    // Direction sign
-    ctx.fillStyle = P.light; ctx.font = 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(dir > 0 ? '►' : '◄', x, y + 1);
+    ctx.moveTo(fx, y - 33);
+    ctx.quadraticCurveTo(fx + dir * 6, y - 33 + w1, fx + dir * 12 + w2 * 0.35, y - 29.5 + w1);
+    ctx.quadraticCurveTo(fx + dir * 6, y - 26 - w1, fx, y - 26);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Swinging warm glowing lantern
+    const lx = x + Math.sin(t * 3 + wind) * 1.6, ly = y - 10.5;
+    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 8);
+    lg.addColorStop(0, 'rgba(254, 240, 138, 0.75)'); lg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 8, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#fef08a'; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
+    pill(ctx, lx - 2, ly - 2.2, 4, 4.4, 1); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = P.accent; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(dir > 0 ? '►' : '◄', x, y + 2);
     if (label) {
-      ctx.font = 'bold 6.8px sans-serif'; ctx.strokeStyle = 'rgba(8,13,24,0.9)'; ctx.lineWidth = 2.4;
-      ctx.strokeText(label, x, y - 34); ctx.fillStyle = P.light; ctx.fillText(label, x, y - 34);
+      ctx.font = '900 7px sans-serif'; ctx.strokeStyle = 'rgba(8,13,24,0.92)'; ctx.lineWidth = 2.6;
+      ctx.strokeText(label, x, y - 40); ctx.fillStyle = P.accent; ctx.fillText(label, x, y - 40);
     }
     ctx.restore();
   }
 
-  // Adorable Hobbit-Style Goal Burrow Home with glowing hearth, chimney smoke & flowers/embers!
+  // Illustrated Cozy Hobbit-Hole Home with Glowing Hearth, Stone Chimney Smoke & Flowers!
   function drawGoalBurrow(ctx, x, y, team, t, wind = 0, label = '') {
-    const P = PAL[team];
+    const P = PAL[team] || PAL[0];
     ctx.save();
-    // Cozy warm aura
-    const rg = ctx.createRadialGradient(x, y - 2, 3, x, y - 2, 26);
-    rg.addColorStop(0, P.glow); rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y - 2, 26, 0, 6.28); ctx.fill();
+    // Warm cozy home aura
+    const ag = ctx.createRadialGradient(x, y - 2, 3, x, y - 2, 28);
+    ag.addColorStop(0, P.glow); ag.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(x, y - 2, 28, 0, 6.28); ctx.fill();
 
-    // Little stone chimney puffing cute rising smoke rings!
-    const chX = x + (team === 0 ? 10 : -10), chY = y - 19;
-    ctx.fillStyle = '#64748b'; ctx.fillRect(chX - 3, chY - 5, 6, 9);
-    ctx.fillStyle = '#94a3b8'; ctx.fillRect(chX - 4, chY - 6, 8, 2);
+    // Stone chimney + soft drifting smoke puffs!
+    const chX = x + (team === 0 ? 11 : -11), chY = y - 19;
+    ctx.fillStyle = '#64748b'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+    ctx.fillRect(chX - 3.2, chY - 5, 6.4, 10); ctx.strokeRect(chX - 3.2, chY - 5, 6.4, 10);
+    ctx.fillStyle = '#94a3b8';
+    pill(ctx, chX - 4.4, chY - 7, 8.8, 2.8, 1); ctx.fill(); ctx.stroke();
     for (let k = 0; k < 3; k++) {
-      const p = (t * 0.45 + k * 0.33) % 1;
-      const sx = chX + wind * p * 16 + Math.sin(t * 2 + k) * 2;
-      const sy = chY - 7 - p * 16;
-      ctx.fillStyle = `rgba(241,245,249,${(1 - p) * 0.65})`;
-      ctx.beginPath(); ctx.arc(sx, sy, 2 + p * 2.4, 0, 6.28); ctx.fill();
+      const p = (t * 0.42 + k * 0.33) % 1;
+      const sx = chX + wind * p * 18 + Math.sin(t * 2.2 + k) * 2.2;
+      const sy = chY - 8 - p * 18;
+      ctx.fillStyle = `rgba(241, 245, 249, ${((1 - p) * 0.58).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(sx, sy, 2.2 + p * 3.2, 0, 6.28); ctx.fill();
     }
 
-    // Mound body + mossy/volcanic roof dome
-    ctx.fillStyle = '#6b4226';
-    ctx.beginPath(); ctx.arc(x, y + 6, 17, Math.PI, 0); ctx.lineTo(x + 17, y + 12); ctx.lineTo(x - 17, y + 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = P.roof;
-    ctx.beginPath(); ctx.arc(x, y + 3, 17.5, Math.PI * 1.05, Math.PI * 1.95); ctx.lineTo(x + 15, y - 2); ctx.quadraticCurveTo(x, y - 9, x - 15, y - 2); ctx.closePath(); ctx.fill();
+    // Hobbit mound + lush roof dome
+    const mg = ctx.createLinearGradient(x, y - 10, x, y + 12);
+    mg.addColorStop(0, '#9a5b32'); mg.addColorStop(1, '#5c361c');
+    ctx.fillStyle = mg; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x, y + 6, 18, Math.PI, 0); ctx.lineTo(x + 18, y + 12); ctx.lineTo(x - 18, y + 12); ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    // Round wooden hobbit door arch + warm glowing hearth inside!
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath(); ctx.arc(x, y + 1, 10.5, Math.PI, 0); ctx.lineTo(x + 10.5, y + 12); ctx.lineTo(x - 10.5, y + 12); ctx.closePath(); ctx.fill();
-    const hg = ctx.createRadialGradient(x, y + 4, 1, x, y + 4, 11);
-    hg.addColorStop(0, '#fef08a'); hg.addColorStop(0.55, P.body); hg.addColorStop(1, '#0f172a');
+    const rg = ctx.createLinearGradient(x, y - 13, x, y + 2);
+    rg.addColorStop(0, P.roofA); rg.addColorStop(1, P.roofB);
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(x, y + 3, 18.6, Math.PI * 1.04, Math.PI * 1.96); ctx.quadraticCurveTo(x, y - 6, x - 18.2, y + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Glowing round hobbit doorway!
+    const hg = ctx.createRadialGradient(x, y + 4, 1.5, x, y + 4, 11.5);
+    hg.addColorStop(0, '#fef9c3'); hg.addColorStop(0.52, P.bodyMid); hg.addColorStop(1, '#090e1a');
     ctx.fillStyle = hg;
-    ctx.beginPath(); ctx.arc(x, y + 2, 8.5, Math.PI, 0); ctx.lineTo(x + 8.5, y + 12); ctx.lineTo(x - 8.5, y + 12); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y + 2, 10.2, Math.PI, 0); ctx.lineTo(x + 10.2, y + 12); ctx.lineTo(x - 10.2, y + 12); ctx.closePath(); ctx.fill();
 
-    // Timber arch border + studs
-    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(x, y + 1, 10.5, Math.PI, 0); ctx.lineTo(x + 10.5, y + 12); ctx.moveTo(x - 10.5, y + 1); ctx.lineTo(x - 10.5, y + 12); ctx.stroke();
+    // Beveled wooden arch frame
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.arc(x, y + 2, 10.6, Math.PI, 0); ctx.lineTo(x + 10.6, y + 12); ctx.moveTo(x - 10.6, y + 2); ctx.lineTo(x - 10.6, y + 12); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(x, y + 2, 12.0, Math.PI, 0); ctx.stroke();
 
-    // Cute doorstep flower (Mosskins) or ember crystal (Embers)
-    ctx.fillStyle = P.crestA; ctx.fillRect(x - 15, y + 9, 3, 3);
-    ctx.fillStyle = P.crestB; ctx.fillRect(x + 12, y + 9, 3, 3);
+    // Cute glowing flowers / magma crystals at doorstep
+    ctx.fillStyle = P.crestB; ctx.strokeStyle = INK; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(x - 14.5, y + 10, 2.3, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = P.crestA;
+    ctx.beginPath(); ctx.arc(x + 14.5, y + 10, 2.3, 0, 6.28); ctx.fill(); ctx.stroke();
 
     if (label) {
-      ctx.font = 'bold 6.8px sans-serif'; ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(8,13,24,0.92)'; ctx.lineWidth = 2.4;
-      ctx.strokeText(label, x, y - 28); ctx.fillStyle = P.light; ctx.fillText(label, x, y - 28);
+      ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(8,13,24,0.92)'; ctx.lineWidth = 2.6;
+      ctx.strokeText(label, x, y - 28); ctx.fillStyle = P.accent; ctx.fillText(label, x, y - 28);
     }
     ctx.restore();
   }
 
+  // Illustrated Mortar Rocket-Bomb with flickering flame tail!
+  function drawProjectile(ctx, team, x, y, t) {
+    const P = PAL[team] || PAL[0];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(t * 10);
+    // Fiery glow
+    const pg = ctx.createRadialGradient(0, 0, 1, 0, 0, 9);
+    pg.addColorStop(0, 'rgba(254, 240, 138, 0.85)'); pg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 6.28); ctx.fill();
+    // Glossy cannonball bomb
+    const bg = ctx.createRadialGradient(-1.5, -1.5, 0.8, 0, 0, 5.2);
+    bg.addColorStop(0, '#94a3b8'); bg.addColorStop(0.5, '#1e293b'); bg.addColorStop(1, '#020617');
+    ctx.fillStyle = bg; ctx.strokeStyle = P.accent; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, 4.8, 0, 6.28); ctx.fill(); ctx.stroke();
+    // Sparkling fuse tip
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(3.8, -3.8, 2.2, 0, 6.28); ctx.fill();
+    ctx.restore();
+  }
+
+  // Juicy Multi-Layered 21st-Century Comic Explosion (shockwave ring + fireball + smoke puffs + flying debris)!
   function spawnExplosion(list, x, y, rock) {
-    const dirt = rock ? ['#94a3b8', '#64748b', '#cbd5e1', '#fb923c', '#fef08a'] : ['#8b5a2b', '#a16207', '#78350f', '#fb923c', '#fef08a'];
-    list.push({ ring: true, x, y, r: 3, life: 14, maxLife: 14 });
-    for (let k = 0; k < 28; k++) {
-      const a = Math.random() * 6.283, sp = 1.2 + Math.random() * 3.8;
-      list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.3, life: 26 + (Math.random() * 18 | 0), maxLife: 44, size: 1.5 + (Math.random() * 3 | 0), color: dirt[k % dirt.length], grav: 0.16 });
+    const debris = rock ? ['#94a3b8', '#64748b', '#e2e8f0', '#fb923c', '#fef08a'] : ['#9a5b32', '#b45309', '#78350f', '#fb923c', '#fef08a'];
+    // Expanding shockwave ring + comic flash core!
+    list.push({ ring: true, x, y, r: 4, life: 16, maxLife: 16 });
+    // Layered comic fireballs
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * 6.283 + Math.random() * 0.4, sp = 0.6 + Math.random() * 1.6;
+      list.push({
+        fire: true, x: x + Math.cos(a) * 3, y: y + Math.sin(a) * 3,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.3,
+        r: 5 + Math.random() * 5, life: 18 + (Math.random() * 10 | 0), maxLife: 28,
+        color: k % 3 === 0 ? '#fef08a' : k % 3 === 1 ? '#fb923c' : '#ef4444'
+      });
     }
-    for (let k = 0; k < 8; k++) list.push({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 0.6, vy: -0.35 - Math.random() * 0.5, life: 40, maxLife: 40, size: 3 + (Math.random() * 3 | 0), color: 'rgba(148,163,184,0.75)', grav: -0.004, smoke: true });
+    // Flying terrain chunks & hot sparks
+    for (let k = 0; k < 24; k++) {
+      const a = Math.random() * 6.283, sp = 1.6 + Math.random() * 4.2;
+      list.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.5,
+        life: 24 + (Math.random() * 18 | 0), maxLife: 42,
+        size: 1.8 + Math.random() * 2.6, color: debris[k % debris.length], grav: 0.16, rot: Math.random() * 6.28
+      });
+    }
+    // Soft billowing smoke clouds
+    for (let k = 0; k < 8; k++) {
+      list.push({
+        smoke: true, x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 0.55, vy: -0.35 - Math.random() * 0.55,
+        r: 5 + Math.random() * 4.5, life: 36 + (Math.random() * 14 | 0), maxLife: 50
+      });
+    }
   }
 
   function drawParticles(ctx, list) {
     for (let i = list.length - 1; i >= 0; i--) {
       const p = list[i];
       p.life--;
+      const ratio = Math.max(0, p.life / (p.maxLife || 26));
       if (p.ring) {
-        p.r += 2.2; const a = Math.max(0, p.life / p.maxLife);
-        ctx.fillStyle = `rgba(254,240,138,${a})`;
-        for (let k = 0; k < 18; k++) { const an = k / 18 * 6.283; ctx.fillRect(Math.round(p.x + Math.cos(an) * p.r) - 1, Math.round(p.y + Math.sin(an) * p.r) - 1, 2, 2); }
-        if (p.life > p.maxLife - 4) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(Math.round(p.x) - 5, Math.round(p.y) - 5, 10, 10); }
+        p.r += 2.6;
+        ctx.save();
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(ratio * 0.9).toFixed(2)})`;
+        ctx.lineWidth = 3.2 * ratio + 0.8;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.28); ctx.stroke();
+        if (p.life > p.maxLife - 6) {
+          ctx.fillStyle = '#fef08a'; ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (let k = 0; k < 16; k++) {
+            const rad = k % 2 === 0 ? 18 : 9, an = (k / 16) * 6.283 + p.r * 0.03;
+            if (k === 0) ctx.moveTo(p.x + Math.cos(an) * rad, p.y + Math.sin(an) * rad);
+            else ctx.lineTo(p.x + Math.cos(an) * rad, p.y + Math.sin(an) * rad);
+          }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(p.x, p.y, 6.5, 0, 6.28); ctx.fill();
+        }
+        ctx.restore();
+      } else if (p.fire) {
+        p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94;
+        ctx.save();
+        ctx.globalAlpha = ratio;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.4 + ratio * 0.7), 0, 6.28); ctx.fill();
+        ctx.restore();
+      } else if (p.smoke) {
+        p.x += p.vx; p.y += p.vy;
+        ctx.save();
+        ctx.globalAlpha = ratio * 0.52;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.35 - ratio * 0.45), 0, 6.28); ctx.fill();
+        ctx.restore();
       } else {
-        p.x += p.vx; p.y += p.vy; p.vy += (p.grav ?? 0.12); if (!p.smoke) p.vx *= 0.985;
-        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 26) * 1.6));
-        ctx.fillStyle = p.color; const sz = p.size || 2;
-        ctx.fillRect(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), sz, sz);
-        ctx.globalAlpha = 1;
+        p.x += p.vx; p.y += p.vy; p.vy += (p.grav ?? 0.14); p.vx *= 0.985;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ratio * 1.5);
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot || 0) + (p.maxLife - p.life) * 0.2);
+        ctx.fillStyle = p.color;
+        const sz = p.size || 2.2;
+        ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
+        ctx.restore();
       }
       if (p.life <= 0) list.splice(i, 1);
     }
   }
 
-  return { drawCritter, drawSpawnBurrow, drawGoalBurrow, poseFor, frameOf, spawnExplosion, drawParticles, FRAMES };
+  return { drawCritter, drawSpawnBurrow, drawGoalBurrow, drawProjectile, poseFor, frameOf, spawnExplosion, drawParticles, FRAMES };
 }
 // SPRITES-END
 export { createCritterSprites };
