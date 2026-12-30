@@ -21,16 +21,16 @@ const STATE_CODES = { walk: 0, fall: 1, dig: 2, build: 3, block: 4, drill: 5 };
 const SECRET_POOL = ['mine', 'freeze', 'spring', 'blocker', 'parachute', 'drill', 'bridge', 'vortex', 'turbo'];
 const TEAM_NAMES = ['Mosskins', 'Embers', 'Frosties', 'Volts'];
 const FOUR_P_SPAWNS = [
-  { x: 36,  y: 86,  dir: 1 },
-  { x: 604, y: 86,  dir: -1 },
-  { x: 114, y: 222, dir: 1 },
-  { x: 526, y: 222, dir: -1 }
+  { x: 56,  y: 64, dir: 1 },
+  { x: 584, y: 64, dir: -1 },
+  { x: 224, y: 64, dir: 1 },
+  { x: 416, y: 64, dir: -1 }
 ];
 const FOUR_P_GOALS = [
-  { x: 594, y: 240 },
-  { x: 46,  y: 240 },
-  { x: 524, y: 98 },
-  { x: 116, y: 98 }
+  { x: 392, y: 248 },
+  { x: 248, y: 248 },
+  { x: 576, y: 248 },
+  { x: 64,  y: 248 }
 ];
 function apply4PlayerPads(grid) {
   const clearCircle = (cx, cy, r) => {
@@ -39,12 +39,28 @@ function apply4PlayerPads(grid) {
     const r2 = r * r;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) grid[y * W + x] = EMPTY;
   };
-  const pad = (cx, y, w = 52) => {
-    const x0 = Math.max(6, Math.round(cx - w / 2)), x1 = Math.min(W - 7, Math.round(cx + w / 2));
-    for (let yy = Math.max(6, y); yy < Math.min(H - 8, y + 7); yy++) for (let xx = x0; xx <= x1; xx++) grid[yy * W + xx] = STEEL;
+  const clearDirt = (cx, cy, r) => {
+    const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
+    const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 26, Math.ceil(cy + r));
+    const r2 = r * r;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r2 && grid[y * W + x] === DIRT) grid[y * W + x] = EMPTY;
   };
-  for (const sp of FOUR_P_SPAWNS) { clearCircle(sp.x, sp.y + 4, 22); pad(sp.x, sp.y + 22, 50); }
-  for (const gl of FOUR_P_GOALS)  { clearCircle(gl.x, gl.y - 2, 22); pad(gl.x, gl.y + 12, 54); }
+  const pad = (cx, y, w = 56, onlyAir = false) => {
+    const x0 = Math.max(6, Math.round(cx - w / 2)), x1 = Math.min(W - 7, Math.round(cx + w / 2));
+    for (let yy = Math.max(6, y); yy < Math.min(H - 8, y + 6); yy++) {
+      for (let xx = x0; xx <= x1; xx++) {
+        const cur = grid[yy * W + xx];
+        if (!onlyAir || cur === EMPTY || cur === HAZARD) grid[yy * W + xx] = STEEL;
+      }
+    }
+  };
+  for (const sp of FOUR_P_SPAWNS) { clearCircle(sp.x, sp.y + 2, 24); clearCircle(sp.x + sp.dir * 34, sp.y + 28, 16); pad(sp.x, sp.y + 22, 58, false); }
+  clearCircle(140, 152, 24); pad(140, 172, 112, true);
+  clearCircle(320, 152, 26); pad(320, 172, 156, true);
+  clearCircle(500, 152, 24); pad(500, 172, 112, true);
+  for (const vx of [210, 430]) { clearDirt(vx, 198, 16); clearDirt(vx, 224, 16); }
+  for (const gl of FOUR_P_GOALS) { clearCircle(gl.x, gl.y - 4, 28); pad(gl.x, gl.y + 12, 82, false); }
+  for (const bx of [156, 320, 484]) { clearCircle(bx, 244, 24); pad(bx, 260, 112, true); }
 }
 
 function hash2(x, y) {
@@ -113,6 +129,8 @@ export class LocalBurrowSim {
     this.mapData = mapData;
     this.playerCount = options.playerCount === 4 ? 4 : 2;
     this.crittersPerTeam = this.playerCount === 4 ? 50 : TOTAL_CRITTERS;
+    this.lethalFall = this.playerCount === 4 ? 98 : LETHAL_FALL;
+    this.spawnInterval = this.playerCount === 4 ? 24 : SPAWN_INTERVAL_TICKS;
     this.aiPace = Math.max(0.5, Number(options.aiPace) || 1);
     const maps = mapData.maps || [];
     this.mapId = ((mapId | 0) % maps.length + maps.length) % maps.length;
@@ -164,17 +182,19 @@ export class LocalBurrowSim {
     this.pendingTerrainOps = [];
     this.pendingEvents = [];
 
+    const coreCount = this.playerCount === 4 ? 8 : 5;
+    const totalTools = coreCount * 3 + 15;
     this.teams = Array.from({ length: this.playerCount }, (_, id) => {
       const [s1, s2, s3] = dealSecrets();
       return {
         id, name: TEAM_NAMES[id] || `Team ${id + 1}`,
         spawnQueue: this.crittersPerTeam, exited: 0, dead: 0, alive: 0, forfeited: false,
-        nuked: false, lastActivityTick: 0, lastToolsSum: 30,
-        spawnTimer: 12 + id * 4, aiCooldown: 24 + id * 10, aiOffenseCooldown: 110 + id * 22, aiActions: [],
+        nuked: false, lastActivityTick: 0, lastToolsSum: totalTools,
+        spawnTimer: 10 + id * 4, aiCooldown: 20 + id * 8, aiOffenseCooldown: (this.playerCount === 4 ? 190 : 110) + id * 30, aiActions: [],
         tools: [
-          { id: 'dig', count: 5, secret: false, revealed: true },
-          { id: 'stairs', count: 5, secret: false, revealed: true },
-          { id: 'bomb', count: 5, secret: false, revealed: true },
+          { id: 'dig', count: coreCount, secret: false, revealed: true },
+          { id: 'stairs', count: coreCount, secret: false, revealed: true },
+          { id: 'bomb', count: coreCount, secret: false, revealed: true },
           { id: s1, count: 5, secret: true, revealed: false },
           { id: s2, count: 5, secret: true, revealed: false },
           { id: s3, count: 5, secret: true, revealed: false }
@@ -303,8 +323,13 @@ export class LocalBurrowSim {
     let best = null, tie = false;
     for (const t of this.teams) {
       if (t.id === excludeTeam || t.forfeited) continue;
-      if (!best || t.exited > best.exited || (t.exited === best.exited && t.alive > best.alive)) { best = t; tie = false; }
-      else if (t.exited === best.exited && t.alive === best.alive) tie = true;
+      const better = !best
+        || t.exited > best.exited
+        || (t.exited === best.exited && t.alive > best.alive)
+        || (t.exited === best.exited && t.alive === best.alive && t.exited > 0 && (t.lastExitTick || 999999) < (best.lastExitTick || 999999));
+      const same = best && t.exited === best.exited && t.alive === best.alive && (t.exited === 0 || (t.lastExitTick || 999999) === (best.lastExitTick || 999999));
+      if (better) { best = t; tie = false; }
+      else if (same) { tie = true; }
     }
     return (tie || !best) ? -1 : best.id;
   }
@@ -522,7 +547,7 @@ export class LocalBurrowSim {
       }
       if (state === 'fall') {
         if (isSolid(this.getMat(x, y + 1)) && vy >= 0) {
-          if (y - fallStartY > LETHAL_FALL) return { outcome: 'splat', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
+          if (y - fallStartY > this.lethalFall) return { outcome: 'splat', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
           vx = 0; vy = 0; state = 'walk'; continue;
         }
         vy = Math.min(4.6, vy + 0.23);
@@ -615,7 +640,7 @@ export class LocalBurrowSim {
         if (c.state === 'fall' && !c.hasChute) {
           const drop = this.aiDropDepth(c.x, c.y, 140);
           const fallen = c.y - (c.fallStartY ?? c.y);
-          if (drop.hit === HAZARD || (fallen + drop.dist) > LETHAL_FALL - 6) {
+          if (drop.hit === HAZARD || (fallen + drop.dist) > this.lethalFall - 6) {
             if (this.applyTool(myTeam, { slot: chuteIdx, critterId: c.id })) {
               ai.aiCooldown = 14; return;
             }
@@ -917,7 +942,8 @@ export class LocalBurrowSim {
       }
 
       if (fired) {
-        ai.aiOffenseCooldown = this.tick + Math.round((78 + Math.random() * 28) * clutch * this.aiPace);
+        const baseCd = this.playerCount === 4 ? 140 : 78;
+        ai.aiOffenseCooldown = this.tick + Math.round((baseCd + Math.random() * 40) * clutch * this.aiPace);
       }
     }
 
@@ -933,14 +959,16 @@ export class LocalBurrowSim {
       this.nextWindChangeTick = this.tick + 460 + Math.floor(Math.random() * 280);
     }
     this.wind += (this.targetWind - this.wind) * 0.015;
-    for (const t of this.teams) { t.spawnTimer--; if (t.spawnTimer <= 0 && t.spawnQueue > 0) { this.spawnCritter(t.id); t.spawnTimer = SPAWN_INTERVAL_TICKS; } }
+    for (const t of this.teams) { t.spawnTimer--; if (t.spawnTimer <= 0 && t.spawnQueue > 0) { this.spawnCritter(t.id); t.spawnTimer = this.spawnInterval; } }
     this.stepAI();
 
+    const gxLim = this.playerCount === 4 ? 22 : 16;
+    const gyLim = this.playerCount === 4 ? 28 : 24;
     for (const c of this.critters) {
       if (c.state === 'dead' || c.state === 'exited') continue;
       const goal = this.goals[c.team];
-      if (Math.abs(c.x - goal.x) < 16 && Math.abs(c.y - (goal.y + 6)) < 24) {
-        c.state = 'exited'; this.teams[c.team].exited++; this.teams[c.team].lastActivityTick = this.tick; this.lastExitTick = this.tick;
+      if (Math.abs(c.x - goal.x) < gxLim && Math.abs(c.y - (goal.y + 6)) < gyLim) {
+        c.state = 'exited'; this.teams[c.team].exited++; this.teams[c.team].lastActivityTick = this.tick; this.teams[c.team].lastExitTick = this.tick; this.lastExitTick = this.tick;
         this.pendingEvents.push({ type: 'exit', team: c.team }); continue;
       }
       if (c.bombTimer > 0) {
@@ -959,7 +987,7 @@ export class LocalBurrowSim {
       if (c.state === 'fall') {
         if (isSolid(this.getMat(c.x, c.y + 1)) && c.vy >= 0) {
           const drop = c.y - c.fallStartY; c.vy = 0; c.vx = 0;
-          if (drop > LETHAL_FALL && !c.hasChute) { c.state = 'dead'; this.teams[c.team].dead++; continue; }
+          if (drop > this.lethalFall && !c.hasChute) { c.state = 'dead'; this.teams[c.team].dead++; continue; }
           c.state = 'walk'; continue;
         }
         if (c.hasChute && c.vy > 0.65) { c.vy = 0.8; c.vx = this.wind * 1.1; }

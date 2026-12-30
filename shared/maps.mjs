@@ -86,21 +86,22 @@ export function buildMapGrid(grid, mapDef, W, H, mats) {
 
 export const TEAM_NAMES = ['Mosskins', 'Embers', 'Frosties', 'Volts'];
 export const FOUR_P_SPAWNS = [
-  { x: 36,  y: 86,  dir: 1 },
-  { x: 604, y: 86,  dir: -1 },
-  { x: 114, y: 222, dir: 1 },
-  { x: 526, y: 222, dir: -1 }
+  { x: 56,  y: 64, dir: 1 },
+  { x: 584, y: 64, dir: -1 },
+  { x: 224, y: 64, dir: 1 },
+  { x: 416, y: 64, dir: -1 }
 ];
 export const FOUR_P_GOALS = [
-  { x: 594, y: 240 },
-  { x: 46,  y: 240 },
-  { x: 524, y: 98 },
-  { x: 116, y: 98 }
+  { x: 392, y: 248 },
+  { x: 248, y: 248 },
+  { x: 576, y: 248 },
+  { x: 64,  y: 248 }
 ];
 
-// Ensures clean breathing pockets & sturdy launch/goal steel decks for all 4 corners on any of the 22 maps!
+// Perfectly balanced 4-lane Chaos arena layout on ANY of the 22 maps:
+// Every team travels ~336-352px diagonally downward through contested mid-tier decks (y=172) to wide bottom burrows (y=248)!
 export function apply4PlayerPads(grid, W, H, mats) {
-  const { EMPTY, STEEL } = mats;
+  const { EMPTY, STEEL, HAZARD } = mats;
   const clearCircle = (cx, cy, r) => {
     const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
     const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 26, Math.ceil(cy + r));
@@ -109,12 +110,35 @@ export function apply4PlayerPads(grid, W, H, mats) {
       if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) grid[y * W + x] = EMPTY;
     }
   };
-  const pad = (cx, y, w = 52) => {
+  const pad = (cx, y, w = 56, onlyAir = false) => {
     const x0 = Math.max(6, Math.round(cx - w / 2)), x1 = Math.min(W - 7, Math.round(cx + w / 2));
-    for (let yy = Math.max(6, y); yy < Math.min(H - 8, y + 7); yy++) {
-      for (let xx = x0; xx <= x1; xx++) grid[yy * W + xx] = STEEL;
+    for (let yy = Math.max(6, y); yy < Math.min(H - 8, y + 6); yy++) {
+      for (let xx = x0; xx <= x1; xx++) {
+        const cur = grid[yy * W + xx];
+        if (!onlyAir || cur === EMPTY || cur === HAZARD) grid[yy * W + xx] = STEEL;
+      }
     }
   };
-  for (const sp of FOUR_P_SPAWNS) { clearCircle(sp.x, sp.y + 4, 22); pad(sp.x, sp.y + 22, 50); }
-  for (const gl of FOUR_P_GOALS)  { clearCircle(gl.x, gl.y - 2, 22); pad(gl.x, gl.y + 12, 54); }
+  // 1. Upper launch pads with clean headroom + drop-lip breathing space for cave maps
+  for (const sp of FOUR_P_SPAWNS) {
+    clearCircle(sp.x, sp.y + 2, 24);
+    clearCircle(sp.x + sp.dir * 34, sp.y + 28, 16);
+    pad(sp.x, sp.y + 22, 58, false);
+  }
+  // 2. Contested mid-tier stepping decks (catches ALL 4 spawn drops safely at 86px drop!)
+  clearCircle(140, 152, 24); pad(140, 172, 112, true);
+  clearCircle(320, 152, 26); pad(320, 172, 156, true);
+  clearCircle(500, 152, 24); pad(500, 172, 112, true);
+  // 3. Wide lower goal burrows + connected lower causeway + dirt-only cave chimneys so underground maps flow too!
+  const clearDirt = (cx, cy, r) => {
+    const x0 = Math.max(6, Math.floor(cx - r)), x1 = Math.min(W - 7, Math.ceil(cx + r));
+    const y0 = Math.max(6, Math.floor(cy - r)), y1 = Math.min(H - 26, Math.ceil(cy + r));
+    const r2 = r * r;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= r2 && grid[y * W + x] === mats.DIRT) grid[y * W + x] = EMPTY;
+    }
+  };
+  for (const vx of [210, 430]) { clearDirt(vx, 198, 16); clearDirt(vx, 224, 16); }
+  for (const gl of FOUR_P_GOALS) { clearCircle(gl.x, gl.y - 4, 28); pad(gl.x, gl.y + 12, 82, false); }
+  for (const bx of [156, 320, 484]) { clearCircle(bx, 244, 24); pad(bx, 260, 112, true); }
 }

@@ -54,6 +54,8 @@ export class BurrowSim {
     this.biome = BIOMES[this.map.biome] || BIOMES.meadow;
     this.playerCount = options.playerCount === 4 ? 4 : 2;
     this.crittersPerTeam = this.playerCount === 4 ? 50 : TOTAL_CRITTERS;
+    this.lethalFall = this.playerCount === 4 ? 98 : LETHAL_FALL;
+    this.spawnInterval = this.playerCount === 4 ? 24 : SPAWN_INTERVAL_TICKS;
     this.aiTeams = Array.isArray(options.aiTeams) ? [...options.aiTeams] : (options.aiTeam >= 0 ? [options.aiTeam] : []);
     this.aiTeam = this.aiTeams.length ? this.aiTeams[0] : -1;
     // aiPace > 1 slows the bot down with human-like reaction jitter (Quick Match fallback opponent).
@@ -62,7 +64,7 @@ export class BurrowSim {
     this.goals = this.playerCount === 4 ? FOUR_P_GOALS : this.map.goals;
     this.grid = new Uint8Array(W * H);
     buildMapGrid(this.grid, this.map, W, H, { EMPTY, DIRT, ROCK, STEEL, HAZARD });
-    if (this.playerCount === 4) apply4PlayerPads(this.grid, W, H, { EMPTY, STEEL });
+    if (this.playerCount === 4) apply4PlayerPads(this.grid, W, H, { EMPTY, DIRT, STEEL, HAZARD });
 
     this.tick = 0;
     this.remainingTicks = MATCH_SECONDS * TICK_HZ;
@@ -86,6 +88,8 @@ export class BurrowSim {
     this.pendingTerrainOps = [];
     this.pendingEvents = [];
 
+    const coreCount = this.playerCount === 4 ? 8 : 5;
+    const totalTools = coreCount * 3 + 15;
     this.teams = Array.from({ length: this.playerCount }, (_, id) => {
       const [s1, s2, s3] = dealSecrets();
       return {
@@ -98,15 +102,15 @@ export class BurrowSim {
         forfeited: false,
         nuked: false,
         lastActivityTick: 0,
-        lastToolsSum: 30,
-        spawnTimer: 12 + id * 4,
-        aiCooldown: 24 + id * 10,
-        aiOffenseCooldown: 110 + id * 22,
+        lastToolsSum: totalTools,
+        spawnTimer: 10 + id * 4,
+        aiCooldown: 20 + id * 8,
+        aiOffenseCooldown: (this.playerCount === 4 ? 190 : 110) + id * 30,
         aiActions: [],
         tools: [
-          { id: 'dig', count: 5, secret: false, revealed: true },
-          { id: 'stairs', count: 5, secret: false, revealed: true },
-          { id: 'bomb', count: 5, secret: false, revealed: true },
+          { id: 'dig', count: coreCount, secret: false, revealed: true },
+          { id: 'stairs', count: coreCount, secret: false, revealed: true },
+          { id: 'bomb', count: coreCount, secret: false, revealed: true },
           { id: s1, count: 5, secret: true, revealed: false },
           { id: s2, count: 5, secret: true, revealed: false },
           { id: s3, count: 5, secret: true, revealed: false }
@@ -254,11 +258,13 @@ export class BurrowSim {
     let best = null, tie = false;
     for (const t of this.teams) {
       if (t.id === excludeTeam || t.forfeited) continue;
-      if (!best || t.exited > best.exited || (t.exited === best.exited && t.alive > best.alive)) {
-        best = t; tie = false;
-      } else if (t.exited === best.exited && t.alive === best.alive) {
-        tie = true;
-      }
+      const better = !best
+        || t.exited > best.exited
+        || (t.exited === best.exited && t.alive > best.alive)
+        || (t.exited === best.exited && t.alive === best.alive && t.exited > 0 && (t.lastExitTick || 999999) < (best.lastExitTick || 999999));
+      const same = best && t.exited === best.exited && t.alive === best.alive && (t.exited === 0 || (t.lastExitTick || 999999) === (best.lastExitTick || 999999));
+      if (better) { best = t; tie = false; }
+      else if (same) { tie = true; }
     }
     return (tie || !best) ? -1 : best.id;
   }
@@ -551,7 +557,7 @@ export class BurrowSim {
       }
       if (state === 'fall') {
         if (isSolid(this.getMat(x, y + 1)) && vy >= 0) {
-          if (y - fallStartY > LETHAL_FALL) return { outcome: 'splat', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
+          if (y - fallStartY > this.lethalFall) return { outcome: 'splat', bestDist, x, y, dir, lastEdge, firstWall, steps: step };
           vx = 0; vy = 0; state = 'walk'; continue;
         }
         vy = Math.min(4.6, vy + 0.23);
@@ -644,7 +650,7 @@ export class BurrowSim {
         if (c.state === 'fall' && !c.hasChute) {
           const drop = this.aiDropDepth(c.x, c.y, 140);
           const fallen = c.y - (c.fallStartY ?? c.y);
-          if (drop.hit === HAZARD || (fallen + drop.dist) > LETHAL_FALL - 6) {
+          if (drop.hit === HAZARD || (fallen + drop.dist) > this.lethalFall - 6) {
             if (this.applyTool(myTeam, { slot: chuteIdx, critterId: c.id })) {
               ai.aiCooldown = 14; return;
             }
@@ -946,7 +952,8 @@ export class BurrowSim {
       }
 
       if (fired) {
-        ai.aiOffenseCooldown = this.tick + Math.round((78 + Math.random() * 28) * clutch * this.aiPace);
+        const baseCd = this.playerCount === 4 ? 140 : 78;
+        ai.aiOffenseCooldown = this.tick + Math.round((baseCd + Math.random() * 40) * clutch * this.aiPace);
       }
     }
 
@@ -970,19 +977,22 @@ export class BurrowSim {
       t.spawnTimer--;
       if (t.spawnTimer <= 0 && t.spawnQueue > 0) {
         this.spawnCritter(t.id);
-        t.spawnTimer = SPAWN_INTERVAL_TICKS;
+        t.spawnTimer = this.spawnInterval;
       }
     }
 
     this.stepAI();
 
+    const gxLim = this.playerCount === 4 ? 22 : 16;
+    const gyLim = this.playerCount === 4 ? 28 : 24;
     for (const c of this.critters) {
       if (c.state === 'dead' || c.state === 'exited') continue;
       const goal = this.goals[c.team];
-      if (Math.abs(c.x - goal.x) < 16 && Math.abs(c.y - (goal.y + 6)) < 24) {
+      if (Math.abs(c.x - goal.x) < gxLim && Math.abs(c.y - (goal.y + 6)) < gyLim) {
         c.state = 'exited';
         this.teams[c.team].exited++;
         this.teams[c.team].lastActivityTick = this.tick;
+        this.teams[c.team].lastExitTick = this.tick;
         this.lastExitTick = this.tick;
         this.pendingEvents.push({ type: 'exit', team: c.team });
         continue;
@@ -1015,7 +1025,7 @@ export class BurrowSim {
         if (isSolid(this.getMat(c.x, c.y + 1)) && c.vy >= 0) {
           const drop = c.y - c.fallStartY;
           c.vy = 0; c.vx = 0;
-          if (drop > LETHAL_FALL && !c.hasChute) {
+          if (drop > this.lethalFall && !c.hasChute) {
             c.state = 'dead'; this.teams[c.team].dead++;
             continue;
           }
